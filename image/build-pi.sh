@@ -1,27 +1,35 @@
 #!/bin/bash
-# Baut ein fertiges Raspberry-Pi-Image: offizielles Raspberry Pi OS Lite (32 Bit, armhf –
-# läuft auf Pi Zero W, Zero 2 W, 3, 4, 5) + Senior-TV (install.sh im chroot).
+# Baut ein fertiges Raspberry-Pi-Image: offizielles Raspberry Pi OS Lite + Senior-TV
+# (install.sh im chroot).
+#   PI_ARCH=armhf (Standard): 32 Bit – alle Modelle inkl. Pi Zero W / Pi 1
+#   PI_ARCH=arm64:            64 Bit – Pi Zero 2 W, 3, 4, 5 (schneller auf Pi 4/5)
 #
-#   sudo ./image/build-pi.sh [Ausgabeverzeichnis]
+#   sudo [PI_ARCH=arm64] ./image/build-pi.sh [Ausgabeverzeichnis]
 #
 # Benötigt: curl, xz, parted, e2fsprogs, qemu-user-static (binfmt für ARM aktiv)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${1:-$ROOT/build}"
-URL="${PIOS_URL:-https://downloads.raspberrypi.com/raspios_lite_armhf_latest}"
+PI_ARCH="${PI_ARCH:-armhf}"
+case "$PI_ARCH" in
+	armhf) GOBIN=armv6; QEMU=qemu-arm; NAME=seniortv-pi ;;
+	arm64) GOBIN=arm64; QEMU=qemu-aarch64; NAME=seniortv-pi64 ;;
+	*) echo "PI_ARCH muss armhf oder arm64 sein" >&2; exit 1 ;;
+esac
+URL="${PIOS_URL:-https://downloads.raspberrypi.com/raspios_lite_${PI_ARCH}_latest}"
 EXTRA_MB="${EXTRA_MB:-1024}"
-WORK="$OUT/pi-work"
+WORK="$OUT/$NAME-work"
 MNT="$WORK/mnt"
-IMG="$WORK/seniortv-pi.img"
+IMG="$WORK/$NAME.img"
 
 [ "$(id -u)" = 0 ] || { echo "bitte als root ausführen" >&2; exit 1; }
 for t in curl xz parted losetup e2fsck resize2fs sfdisk mcopy; do
 	command -v "$t" >/dev/null || { echo "fehlt: $t" >&2; exit 1; }
 done
-grep -qs '^enabled' /proc/sys/fs/binfmt_misc/qemu-arm || { echo "ARM-Emulation (qemu-user-static/binfmt) ist nicht aktiv" >&2; exit 1; }
+grep -qs '^enabled' "/proc/sys/fs/binfmt_misc/$QEMU" || { echo "ARM-Emulation ($QEMU, qemu-user-static/binfmt) ist nicht aktiv" >&2; exit 1; }
 
-BIN="$ROOT/dist/seniortv-linux-armv6"
+BIN="$ROOT/dist/seniortv-linux-$GOBIN"
 [ -x "$BIN" ] || make -C "$ROOT" dist
 
 LOOPS=()
@@ -76,7 +84,7 @@ cp "$BIN" "$MNT/opt/senior-tv/dist/"
 # Dienste dürfen im chroot nicht starten
 printf '#!/bin/sh\nexit 101\n' >"$MNT/usr/sbin/policy-rc.d"
 chmod +x "$MNT/usr/sbin/policy-rc.d"
-chroot "$MNT" /opt/senior-tv/install.sh --platform pi --no-start --binary /opt/senior-tv/dist/seniortv-linux-armv6
+chroot "$MNT" /opt/senior-tv/install.sh --platform pi --no-start --binary /opt/senior-tv/dist/seniortv-linux-$GOBIN
 rm -f "$MNT/usr/sbin/policy-rc.d"
 chroot "$MNT" apt-get clean
 # geänderte Boot-Dateien zurück auf die FAT-Partition
@@ -93,6 +101,6 @@ trap - EXIT
 
 echo "==> Komprimieren"
 xz -T0 -6 -f "$IMG"
-mv "$IMG.xz" "$OUT/seniortv-pi.img.xz"
+mv "$IMG.xz" "$OUT/$NAME.img.xz"
 rm -rf "$WORK"
-echo "==> Fertig: $OUT/seniortv-pi.img.xz"
+echo "==> Fertig: $OUT/$NAME.img.xz"

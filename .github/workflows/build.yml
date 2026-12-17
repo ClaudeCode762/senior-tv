@@ -76,6 +76,18 @@ jobs:
     needs: test
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: armhf   # 32 Bit: alle Modelle inkl. Pi Zero W
+            qemu: qemu-arm
+            file: seniortv-pi.img.xz
+            artifact: seniortv-raspberrypi
+          - arch: arm64   # 64 Bit: Pi Zero 2 W, 3, 4, 5
+            qemu: qemu-aarch64
+            file: seniortv-pi64.img.xz
+            artifact: seniortv-raspberrypi-64bit
     steps:
       - uses: actions/checkout@v4
         with:
@@ -88,19 +100,19 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q qemu-user-static binfmt-support parted xz-utils e2fsprogs fdisk mtools
-          grep -q enabled /proc/sys/fs/binfmt_misc/qemu-arm
+          grep -q enabled /proc/sys/fs/binfmt_misc/${{ matrix.qemu }}
       - run: make dist ${{ env.REL && format('VERSION={0}', env.REL) || '' }}
-      - run: sudo ./image/build-pi.sh build
+      - run: sudo PI_ARCH=${{ matrix.arch }} ./image/build-pi.sh build
       - uses: actions/upload-artifact@v4
         with:
-          name: seniortv-raspberrypi
-          path: build/seniortv-pi.img.xz
+          name: ${{ matrix.artifact }}
+          path: build/${{ matrix.file }}
           compression-level: 0
       - name: Release
         if: env.REL != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$REL" build/seniortv-pi.img.xz --clobber
+        run: gh release upload "$REL" build/${{ matrix.file }} --clobber
 
   channels-check:
     runs-on: ubuntu-24.04

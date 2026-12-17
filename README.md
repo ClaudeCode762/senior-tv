@@ -8,7 +8,13 @@ Plan und Hintergründe: [PLAN.md](PLAN.md)
 
 ## Fertiges Raspberry-Pi-Image (empfohlen)
 
-1. `seniortv-pi.img.xz` laden. Es liegt in GitHub Actions als Artefakt **seniortv-raspberrypi** bzw. bei Releases.
+1. Image laden (GitHub-Release oder Actions-Artefakt):
+
+   | Image | Für |
+   |---|---|
+   | `seniortv-pi.img.xz` (32 Bit, Artefakt **seniortv-raspberrypi**) | **Pi Zero W**, Pi 1 – läuft auch auf allen anderen |
+   | `seniortv-pi64.img.xz` (64 Bit, Artefakt **seniortv-raspberrypi-64bit**) | **Pi Zero 2 W, Pi 3, Pi 4, Pi 5** – empfohlen, schneller |
+
 2. Mit dem **Raspberry Pi Imager** auf eine microSD-Karte schreiben: „Eigenes Image“ wählen.
    - Optional im Imager unter „Einstellungen anpassen“ gleich das **WLAN** eintragen, dann entfällt das Einrichtungs-WLAN. Dort kann man auch SSH und einen Benutzer für die Fernwartung anlegen.
 3. Karte in den Pi stecken, HDMI und Fernbedienung anschließen, Strom an. Der erste Start dauert 1–2 Minuten, die Karte wird dabei vergrößert. Dann erscheint der QR-Code.
@@ -20,8 +26,9 @@ Plan und Hintergründe: [PLAN.md](PLAN.md)
 - Der HDMI-Ausgang ist fest auf 720p eingestellt (`video=HDMI-A-1:1280x720@60D` in `cmdline.txt`), auch wenn der Fernseher beim Start aus ist.
 - Kann der Bildausgabe-Weg (`vo=gpu`) nicht starten, weicht Senior-TV automatisch auf `vo=drm` aus.
 
-Basis: Raspberry Pi OS Lite 32 Bit (Trixie). Läuft auf Pi Zero W, Zero 2 W, 3, 4 und 5.
-Selbst bauen: `make pi` (Linux, root, `qemu-user-static`).
+Basis: Raspberry Pi OS Lite (Trixie), 32 bzw. 64 Bit. Am Pi 4/5 das Kabel in den HDMI-Anschluss **0** (neben USB-C) stecken.
+Pi 5 hat keinen H.264-Hardware-Decoder; er dekodiert per CPU, das reicht problemlos.
+Selbst bauen: `make pi` bzw. `sudo PI_ARCH=arm64 ./image/build-pi.sh` (Linux, root, `qemu-user-static`).
 
 ## Installation auf Debian / Raspberry Pi OS
 
