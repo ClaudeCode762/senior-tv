@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"os"
 	"runtime"
 	"strconv"
 	"strings"
@@ -41,6 +42,7 @@ type TV struct {
 	lastZap   time.Time
 	sleeping  bool
 	asking    bool
+	loadedGen int         // loadGen whose stream mpv has opened (file-loaded)
 	holdCode  string      // key currently held (for long press)
 	holdTimer *time.Timer // fires after LongPress
 	// OnLongPress is called (in its own goroutine) when OK/Info is held for LongPress.
@@ -163,13 +165,33 @@ func (tv *TV) playLocked(idx int, force bool) {
 	tv.loadSourceLocked()
 }
 
-// startTimeout: how long a source may take to start playing. A Raspberry Pi
-// Zero (one slow core) needs far longer for TLS and probing than other boards.
+// startTimeout: how long a source may take to start playing. Small boards
+// (Pi Zero W / Zero 2 W, Pi 1–3) need far longer for TLS and probing.
 func startTimeout() time.Duration {
-	if runtime.NumCPU() == 1 {
+	if slowDevice() {
 		return 60 * time.Second
 	}
 	return 25 * time.Second
+}
+
+var slowOnce sync.Once
+var slow bool
+
+func slowDevice() bool {
+	slowOnce.Do(func() {
+		if runtime.NumCPU() == 1 {
+			slow = true
+			return
+		}
+		b, _ := os.ReadFile("/proc/device-tree/model")
+		m := string(b)
+		for _, k := range []string{"Zero", "Raspberry Pi 3", "Raspberry Pi 2", "Raspberry Pi Model"} {
+			if strings.Contains(m, k) {
+				slow = true
+			}
+		}
+	})
+	return slow
 }
 
 // loadSourceLocked starts the current source of the current channel.
@@ -231,16 +253,24 @@ func (tv *TV) loadSourceLocked() {
 		if _, err := tv.mpv.Command("loadfile", target, "replace"); err != nil {
 			log.Printf("loadfile: %v", err)
 		}
-		// if nothing plays in time, try the next source
-		time.AfterFunc(startTimeout(), func() {
+		// if nothing plays in time, try the next source; once the stream is
+		// open (file-loaded) it gets extra time to buffer the first picture
+		var check func(extended bool)
+		check = func(extended bool) {
 			tv.mu.Lock()
 			defer tv.mu.Unlock()
-			if gen == tv.loadGen && !tv.playing && !tv.sleeping && !tv.tvOff {
-				tv.log.Add(fmt.Sprintf("%s: Zeitüberschreitung (%s)", ch.Name, src.Type))
-				tv.srcIdx++
-				tv.loadSourceLocked()
+			if gen != tv.loadGen || tv.playing || tv.sleeping || tv.tvOff {
+				return
 			}
-		})
+			if !extended && tv.loadedGen == gen {
+				time.AfterFunc(30*time.Second, func() { check(true) })
+				return
+			}
+			tv.log.Add(fmt.Sprintf("%s: Zeitüberschreitung (%s)", ch.Name, src.Type))
+			tv.srcIdx++
+			tv.loadSourceLocked()
+		}
+		time.AfterFunc(startTimeout(), func() { check(false) })
 	}()
 }
 
@@ -250,6 +280,7 @@ func (tv *TV) HandleMPVEvent(ev map[string]any) {
 	defer tv.mu.Unlock()
 	switch ev["event"] {
 	case "file-loaded":
+		tv.loadedGen = tv.loadGen
 		go tv.selectAudio(tv.cfg.AudioPref)
 	case "playback-restart":
 		if !tv.playing {
