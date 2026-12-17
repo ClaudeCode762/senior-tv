@@ -4,3 +4,7 @@ controller/seniortv.bin
 *.vdi
 *.img
 *.raw
+android/.gradle/
+android/local.properties
+android/keystore.properties
+*.jks

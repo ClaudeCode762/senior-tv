@@ -28,8 +28,11 @@ type UpdateInfo struct {
 	URL       string       `json:"url,omitempty"`
 	Error     string       `json:"error,omitempty"`
 	Status    UpdateStatus `json:"status"`
-	Available bool         `json:"available"` // Update-Dienst installiert
+	Available bool         `json:"available"`     // Update-Dienst installiert
+	APK       string       `json:"apk,omitempty"` // Fire-TV-App: Adresse der neuen APK
 }
+
+const apkAsset = "seniortv-firetv.apk"
 
 type UpdateStatus struct {
 	State   string `json:"state"` // running | done | error | ""
@@ -107,7 +110,7 @@ func newerVersion(current, latest string) bool {
 func (app *App) checkUpdate(ctx context.Context) UpdateInfo {
 	info := UpdateInfo{Current: version, Status: app.updateStatus()}
 	_, err := os.Stat("/etc/systemd/system/seniortv-update.service")
-	info.Available = err == nil
+	info.Available = err == nil || app.isApp()
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/repos/"+updateRepo()+"/releases/latest", nil)
@@ -132,6 +135,10 @@ func (app *App) checkUpdate(ctx context.Context) UpdateInfo {
 		Body      string `json:"body"`
 		URL       string `json:"html_url"`
 		Published string `json:"published_at"`
+		Assets    []struct {
+			Name string `json:"name"`
+			URL  string `json:"browser_download_url"`
+		} `json:"assets"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&rel); err != nil {
 		info.Error = "Antwort von GitHub unlesbar"
@@ -143,6 +150,15 @@ func (app *App) checkUpdate(ctx context.Context) UpdateInfo {
 	}
 	info.Notes = rel.Body
 	info.Newer = newerVersion(version, rel.Tag)
+	for _, a := range rel.Assets {
+		if a.Name == apkAsset {
+			info.APK = a.URL
+		}
+	}
+	if app.isApp() && info.APK == "" && info.Newer {
+		info.Newer = false
+		info.Error = "Das Release " + rel.Tag + " enthält noch keine Fire-TV-App"
+	}
 	return info
 }
 
@@ -155,6 +171,20 @@ func (app *App) apiUpdate(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, app.checkUpdate(r.Context()))
 	case http.MethodPost:
+		if app.isApp() {
+			info := app.checkUpdate(r.Context())
+			if info.APK == "" {
+				httpErr(w, 409, firstNonEmpty(info.Error, "Keine neue App-Version gefunden"))
+				return
+			}
+			if _, err := app.mpv.Command(map[string]any{"name": "seniortv-install-update", "url": info.APK}); err != nil {
+				httpErr(w, 500, "App nicht erreichbar: "+err.Error())
+				return
+			}
+			app.log.Add("App-Update " + info.Latest + " wird geladen")
+			writeJSON(w, map[string]string{"message": "Update wird geladen – am Fernseher mit OK bestätigen."})
+			return
+		}
 		if st := app.updateStatus(); st.State == "running" {
 			if t, err := time.Parse(time.RFC3339, st.Time); err == nil && time.Since(t) < 15*time.Minute {
 				httpErr(w, 409, "Update läuft bereits")
@@ -172,3 +202,6 @@ func (app *App) apiUpdate(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, 405, "GET oder POST")
 	}
 }
+
+// isApp: running inside the Fire TV app (player app instead of mpv).
+func (app *App) isApp() bool { return app.mpv != nil && app.mpv.AppListen != "" }

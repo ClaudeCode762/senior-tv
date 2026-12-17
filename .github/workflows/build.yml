@@ -114,6 +114,47 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$REL" build/${{ matrix.file }} --clobber
 
+  firetv-app:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ env.REL || github.ref }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: controller/go.mod
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-35 build-tools;35.0.0"
+      - name: Signaturschlüssel (Secret ANDROID_KEYSTORE_B64, sonst Debug-Schlüssel)
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "SENIORTV_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "SENIORTV_KEYSTORE_PASSWORD=seniortv" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Secret ANDROID_KEYSTORE_B64 fehlt – APK mit Debug-Schlüssel, Updates nur per Neuinstallation"
+          fi
+      - run: make apk ${{ env.REL && format('VERSION={0}', env.REL) || '' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seniortv-firetv
+          path: dist/seniortv-firetv.apk
+      - name: Release
+        if: env.REL != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$REL" dist/seniortv-firetv.apk --clobber
+
   channels-check:
     runs-on: ubuntu-24.04
     steps:
