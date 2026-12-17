@@ -320,3 +320,25 @@ func TestFritzBoxCable(t *testing.T) {
 		t.Fatal("isFritz")
 	}
 }
+
+func TestNewerVersion(t *testing.T) {
+	cases := []struct {
+		cur, latest string
+		want        bool
+	}{
+		{"v0.1.0", "v0.2.0", true},
+		{"v0.2.0", "v0.2.0", false},
+		{"v0.10.0", "v0.9.9", false},
+		{"v1.0.0", "v1.0.1", true},
+		{"dc94d6f", "v0.1.0", true},
+		{"dev", "v0.1.0", true},
+		{"v0.1.0-3-gabcdef", "v0.1.0", false},
+		{"v0.1.0-3-gabcdef", "v0.1.1", true},
+		{"v0.1.0", "nightly", false},
+	}
+	for _, c := range cases {
+		if got := newerVersion(c.cur, c.latest); got != c.want {
+			t.Errorf("newerVersion(%q,%q)=%v", c.cur, c.latest, got)
+		}
+	}
+}

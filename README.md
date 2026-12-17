@@ -119,6 +119,13 @@ Andere Tasten lassen sich im Webinterface unter „Fernbedienung → Anlernen“
 Wird der Fernseher ausgeschaltet, hält Senior-TV den Stream an. Beim Einschalten läuft er weiter.
 Die Optionen stehen im Webinterface unter „Fernbedienung → Fernseher (HDMI-CEC)“. Getestet ist das bisher nur ohne echte Hardware.
 
+## Updates
+
+Webinterface → **Wartung → Software-Update → Nach Updates suchen / Update installieren**.
+Lädt das neueste [GitHub-Release](https://github.com/ClaudeCode762/senior-tv/releases) (Programm passend zu Pi/PC), prüft die SHA256-Prüfsumme, installiert und startet neu.
+Läuft die neue Version nicht, wird automatisch die vorige wiederhergestellt. Quelle änderbar in `/etc/seniortv/update.conf`.
+Neues Release: Tag `vX.Y.Z` pushen – CI legt Release mit Programmen, Prüfsummen und Images an.
+
 ## Protokolle
 
 Unten im Webinterface: **Senior-TV**, **System**, **Vorheriger Start** (z. B. nach einem unerwarteten Ausschalten), **Kernel**, **Herunterladen**.

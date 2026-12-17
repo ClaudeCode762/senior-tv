@@ -7,11 +7,16 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   test:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
           go-version-file: controller/go.mod
@@ -22,6 +27,11 @@ jobs:
         with:
           name: seniortv-binaries
           path: dist/
+      - name: Release anlegen (Programme + Prüfsummen für das Update im Webinterface)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --generate-notes || gh release upload "$GITHUB_REF_NAME" dist/* --clobber
 
   vm-image:
     needs: test
@@ -50,7 +60,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" build/seniortv-vm.vdi.xz dist/* --generate-notes
+        run: gh release upload "$GITHUB_REF_NAME" build/seniortv-vm.vdi.xz --clobber
 
   pi-image:
     needs: test
@@ -79,7 +89,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" build/seniortv-pi.img.xz --clobber || gh release create "$GITHUB_REF_NAME" build/seniortv-pi.img.xz --generate-notes
+        run: gh release upload "$GITHUB_REF_NAME" build/seniortv-pi.img.xz --clobber
 
   channels-check:
     runs-on: ubuntu-24.04

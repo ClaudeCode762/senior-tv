@@ -37,6 +37,7 @@ func (app *App) routes() http.Handler {
 	mux.HandleFunc("/api/update-channels", app.apiUpdateChannels)
 	mux.HandleFunc("/api/backup", app.apiBackup)
 	mux.HandleFunc("/api/logs", app.pageLogs)
+	mux.HandleFunc("/api/update", app.apiUpdate)
 	mux.HandleFunc("/api/restore", app.apiRestore)
 	mux.HandleFunc("/api/system", app.apiSystem)
 	mux.HandleFunc("/api/bt/status", app.apiBTStatus)

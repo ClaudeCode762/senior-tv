@@ -156,6 +156,12 @@
 
   <section class="card tab" id="tab-wartung" hidden>
     <h2>Wartung</h2>
+    <h3>Software-Update</h3>
+    <div id="upd-info"><p class="hint">Installierte Version: <span id="upd-current">–</span></p></div>
+    <div class="actions">
+      <button type="button" class="secondary" onclick="updCheck()">Nach Updates suchen</button>
+      <button type="button" id="upd-install" onclick="updInstall()" hidden>Update installieren</button>
+    </div>
     <label>Bundesland <select id="region" data-cfg></select></label>
     <p class="hint">Achtung: Ein anderes Bundesland sortiert die Senderliste neu.</p>
     <label>Senderlisten-Update (nachts automatisch)<input id="channels_url" data-cfg></label>

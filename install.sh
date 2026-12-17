@@ -50,7 +50,7 @@ in_chroot() { [ "$(stat -c %d:%i /)" != "$(stat -c %d:%i /proc/1/root/. 2>/dev/n
 if [ "$UNINSTALL" = 1 ]; then
 	log "Entferne Senior-TV"
 	systemctl disable --now seniortv.service 2>/dev/null || true
-	rm -f /etc/systemd/system/seniortv.service /usr/local/bin/seniortv
+	rm -f /etc/systemd/system/seniortv.service /etc/systemd/system/seniortv-update.service /usr/local/bin/seniortv /usr/local/bin/seniortv.prev /usr/local/sbin/seniortv-update
 	rm -rf /usr/share/seniortv /etc/seniortv
 	rm -f /etc/polkit-1/rules.d/50-seniortv.rules /etc/NetworkManager/dnsmasq-shared.d/seniortv.conf
 	rm -f /etc/systemd/system.conf.d/seniortv-watchdog.conf
@@ -162,6 +162,87 @@ EOF
 	;;
 esac
 
+# ---------------------------------------------------------------- Updates
+# Root-Helfer: lädt das neueste GitHub-Release, prüft SHA256, installiert,
+# startet neu und kehrt zur alten Version zurück, falls die neue nicht läuft.
+# Wird vom Webinterface über seniortv-update.service gestartet.
+install -d /etc/seniortv
+[ -f /etc/seniortv/update.conf ] || cat >/etc/seniortv/update.conf <<'EOF'
+# GitHub-Repository für Updates (Releases)
+REPO=ClaudeCode762/senior-tv
+EOF
+cat >/usr/local/sbin/seniortv-update <<'EOF'
+#!/bin/sh
+# Senior-TV Update aus GitHub-Releases
+set -u
+REPO=ClaudeCode762/senior-tv
+API=https://api.github.com
+[ -f "${UPDATE_CONF:-/etc/seniortv/update.conf}" ] && . "${UPDATE_CONF:-/etc/seniortv/update.conf}"
+STATUS=${STATUS:-/var/lib/seniortv/update.json}
+BIN=${BIN:-/usr/local/bin/seniortv}
+TMP=$(mktemp -d /var/tmp/seniortv-update.XXXXXX)
+trap 'rm -rf "$TMP"' EXIT
+
+status() { # state message [version]
+	printf '{"state":"%s","message":"%s","version":"%s","time":"%s"}\n' \
+		"$1" "$(printf '%s' "$2" | tr -d '"\\')" "${3:-}" "$(date -Iseconds)" >"$STATUS.tmp"
+	chown seniortv: "$STATUS.tmp" 2>/dev/null
+	mv "$STATUS.tmp" "$STATUS"
+}
+fail() { status error "$1"; echo "Update fehlgeschlagen: $1" >&2; exit 1; }
+
+case "$(uname -m)" in
+	x86_64) ARCH=amd64 ;;
+	aarch64|arm64) ARCH=arm64 ;;
+	armv6l|armv7l|armhf|arm*) ARCH=armv6 ;;
+	*) fail "Unbekannte Plattform $(uname -m)" ;;
+esac
+ASSET=seniortv-linux-$ARCH
+
+status running "Suche neueste Version …"
+curl -fsSL -m 30 -H 'Accept: application/vnd.github+json' \
+	"$API/repos/$REPO/releases/latest" -o "$TMP/rel.json" ||
+	fail "GitHub nicht erreichbar oder noch kein Release vorhanden"
+TAG=$(grep -o '"tag_name": *"[^"]*"' "$TMP/rel.json" | head -1 | sed 's/.*"\([^"]*\)"$/\1/')
+url_of() { grep -o '"browser_download_url": *"[^"]*/'"$1"'"' "$TMP/rel.json" | head -1 | sed 's/.*"\(http[^"]*\)"$/\1/'; }
+BURL=$(url_of "$ASSET"); SURL=$(url_of SHA256SUMS)
+[ -n "$TAG" ] && [ -n "$BURL" ] || fail "Release $TAG enthält kein $ASSET"
+[ -n "$SURL" ] || fail "Release $TAG enthält keine Prüfsummen (SHA256SUMS)"
+
+status running "Lade $TAG …" "$TAG"
+curl -fsSL -m 600 "$BURL" -o "$TMP/$ASSET" || fail "Download fehlgeschlagen"
+curl -fsSL -m 60 "$SURL" -o "$TMP/SHA256SUMS" || fail "Prüfsummen-Download fehlgeschlagen"
+(cd "$TMP" && grep " $ASSET\$" SHA256SUMS | sha256sum -c - >/dev/null 2>&1) || fail "Prüfsumme stimmt nicht – Update verworfen"
+chmod 0755 "$TMP/$ASSET"
+NEWV=$("$TMP/$ASSET" -version 2>/dev/null) || fail "Neue Version startet nicht auf diesem Gerät"
+
+status running "Installiere $NEWV …" "$NEWV"
+cp -p "$BIN" "$BIN.prev" 2>/dev/null || true
+install -m 0755 "$TMP/$ASSET" "$BIN.new" && mv "$BIN.new" "$BIN" || fail "Installation fehlgeschlagen"
+systemctl restart seniortv.service
+sleep 25
+if systemctl is-active --quiet seniortv.service; then
+	status done "Version $NEWV installiert" "$NEWV"
+	exit 0
+fi
+# Rückfall auf die vorige Version
+[ -f "$BIN.prev" ] && mv "$BIN.prev" "$BIN"
+systemctl restart seniortv.service
+fail "Neue Version $NEWV lief nicht – alte Version wiederhergestellt"
+EOF
+chmod 0755 /usr/local/sbin/seniortv-update
+cat >/etc/systemd/system/seniortv-update.service <<'EOF'
+[Unit]
+Description=Senior-TV: Update aus GitHub-Releases installieren
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/seniortv-update
+TimeoutStartSec=15min
+EOF
+
 # ---------------------------------------------------------------- Dienst
 cat >/etc/systemd/system/seniortv.service <<'EOF'
 [Unit]
@@ -199,6 +280,9 @@ cat >/etc/polkit-1/rules.d/50-seniortv.rules <<'EOF'
 polkit.addRule(function(action, subject) {
     if (subject.user == "seniortv" &&
         (action.id.indexOf("org.freedesktop.NetworkManager.") == 0 ||
+         (action.id == "org.freedesktop.systemd1.manage-units" &&
+          action.lookup("unit") == "seniortv-update.service" &&
+          action.lookup("verb") == "start") ||
          action.id == "org.freedesktop.login1.reboot" ||
          action.id == "org.freedesktop.login1.reboot-multiple-sessions")) {
         return polkit.Result.YES;

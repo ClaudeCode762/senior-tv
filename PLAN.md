@@ -238,3 +238,5 @@ Noch offen bzw. nicht auf echter Hardware getestet:
 - OK/Info 5 s halten → Einrichtungs-WLAN öffnen/schließen (evdev-Loslass-Ereignisse, CEC „User Control Released“ bzw. Zeitablauf). Manuell geöffnet schließt es nach 15 min, falls ein WLAN gespeichert ist. Zusätzlich Knopf unter „Netzwerk“.
 - HDMI: `video=HDMI-A-1:1280x720@60D` erzwingt den Ausgang (KMS ignoriert `hdmi_force_hotplug`). Regenbogen-Splash wieder an als Boot-Anzeige. mpv weicht auf `vo=drm` aus, wenn `vo=gpu` nicht startet.
 - Ein/Aus-Taste (KEY_POWER/SLEEP/WAKEUP/POWER2): systemd-logind ignoriert sie (`/etc/systemd/logind.conf.d/50-seniortv.conf`), Senior-TV schaltet damit nur den Fernseher per CEC (Standby / Image View On + Active Source). Config v3 ergänzt die Belegung.
+- FRITZ!Box Cable: Erkennung per SSDP (Name/DVBC), Import von `/dvbc/tvhd.m3u` + `tvsd.m3u` (HD zuerst). Neuer Import ersetzt alte Adressen.
+- Updates: `seniortv-update.service` (root, oneshot) lädt das neueste GitHub-Release, prüft SHA256SUMS, testet `-version`, installiert, Rückfall bei Fehlstart. Webinterface startet den Dienst per polkit (nur diese Unit, nur „start“).

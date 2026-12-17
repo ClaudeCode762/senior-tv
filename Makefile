@@ -8,6 +8,7 @@ dist: ## Programme für alle Plattformen bauen (dist/)
 	$(GOBUILD) -o ../dist/seniortv-linux-amd64 .
 	cd controller && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$(LDFLAGS)" -o ../dist/seniortv-linux-arm64 .
 	cd controller && CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=6 go build -trimpath -ldflags "$(LDFLAGS)" -o ../dist/seniortv-linux-armv6 .
+	cd dist && sha256sum seniortv-linux-* > SHA256SUMS
 
 test:
 	cd controller && go vet ./... && go test ./...

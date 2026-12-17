@@ -309,6 +309,40 @@ async function btDo(action, mac, btn) {
   loadBT(); load();
 }
 
+// ---------- Update ----------
+let updTimer;
+async function updCheck() {
+  $('upd-info').innerHTML = '<p>Suche …</p>';
+  const u = await (await fetch('/api/update')).json();
+  let h = `<p class="hint">Installiert: <b>${esc(u.current)}</b>${u.latest ? ` · Neueste: <b>${esc(u.latest)}</b>` : ''}</p>`;
+  if (u.error) h += `<p class="warn">${esc(u.error)}</p>`;
+  else if (u.newer) h += `<p class="ok">Neue Version ${esc(u.latest)} verfügbar.</p>` + (u.notes ? `<details><summary>Was ist neu?</summary><pre class="log">${esc(u.notes)}</pre></details>` : '');
+  else h += '<p class="ok">✔ Senior-TV ist aktuell.</p>';
+  if (!u.available) h += '<p class="warn">Update-Dienst fehlt (ältere Installation): einmal install.sh erneut ausführen oder neues Image verwenden.</p>';
+  h += updStatusHTML(u.status);
+  $('upd-info').innerHTML = h;
+  $('upd-install').hidden = !(u.newer && u.available);
+}
+function updStatusHTML(st) {
+  if (!st || !st.state) return '';
+  const cls = st.state === 'error' ? 'warn' : st.state === 'done' ? 'ok' : '';
+  return `<p class="${cls}">Letztes Update: ${esc(st.message)}${st.time ? ' <small>(' + esc(new Date(st.time).toLocaleString('de-DE')) + ')</small>' : ''}</p>`;
+}
+async function updInstall() {
+  if (!confirm('Update jetzt installieren? Das Bild ist dabei kurz weg.')) return;
+  const r = await post('/api/update', {});
+  toast(r.message);
+  $('upd-install').hidden = true;
+  clearInterval(updTimer);
+  updTimer = setInterval(async () => {
+    try {
+      const u = await (await fetch('/api/update?status=1')).json();
+      $('upd-info').innerHTML = `<p class="hint">Installiert: <b>${esc(u.current)}</b></p>` + updStatusHTML(u.status);
+      if (u.status && u.status.state && u.status.state !== 'running') { clearInterval(updTimer); load(); }
+    } catch (e) { /* Neustart läuft */ }
+  }, 3000);
+}
+
 // ---------- Wartung ----------
 function renderLog() {
   $('log').innerHTML = (S.log || []).slice(0, 60).map(l =>
@@ -331,6 +365,7 @@ document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
   document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('active', x === b));
   document.querySelectorAll('.tab').forEach(t => t.hidden = t.id !== 'tab-' + b.dataset.tab);
   if (b.dataset.tab === 'fb') loadBT();
+  if (b.dataset.tab === 'wartung') updCheck();
 });
 
 load();
