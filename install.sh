@@ -283,6 +283,26 @@ if [ "$KEEP_HOSTNAME" = 0 ]; then
 	in_chroot || hostnamectl set-hostname "$HOSTNAME_NEW" 2>/dev/null || true
 fi
 
+# ---------------------------------------------------------------- Ein/Aus-Taste
+# Die Ein/Aus-Taste einer Fernbedienung darf das Gerät nie herunterfahren:
+# Senior-TV schaltet damit nur den Fernseher (HDMI-CEC).
+install -d /etc/systemd/logind.conf.d
+cat >/etc/systemd/logind.conf.d/50-seniortv.conf <<'EOF'
+[Login]
+HandlePowerKey=ignore
+HandlePowerKeyLongPress=ignore
+HandleRebootKey=ignore
+HandleRebootKeyLongPress=ignore
+HandleSuspendKey=ignore
+HandleSuspendKeyLongPress=ignore
+HandleHibernateKey=ignore
+HandleHibernateKeyLongPress=ignore
+HandleLidSwitch=ignore
+HandleLidSwitchExternalPower=ignore
+HandleLidSwitchDocked=ignore
+EOF
+in_chroot || systemctl try-reload-or-restart systemd-logind.service 2>/dev/null || true
+
 # ---------------------------------------------------------------- Bluetooth
 log "Richte Bluetooth für Fernbedienungen ein"
 if [ -f /etc/bluetooth/main.conf ]; then

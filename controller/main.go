@@ -73,6 +73,7 @@ func main() {
 	app.log.Add("Senior-TV " + version + " gestartet")
 
 	app.tv.OnLongPress = app.ToggleHotspot
+	app.tv.OnPower = func() { app.cec.TogglePower() }
 	app.bt = &Bluetooth{}
 	go app.bt.KeepPowered()
 	go app.mpv.Run(app.tv.OnMPVStart)

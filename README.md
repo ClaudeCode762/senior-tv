@@ -109,6 +109,7 @@ VBoxManage startvm SeniorTV
 | ◀ ▶ / Vol± | Lautstärke |
 
 | OK 5 Sekunden halten | Einrichtungs-WLAN öffnen/schließen |
+| Ein/Aus (Power) | Fernseher per HDMI-CEC aus/an (ohne CEC: Wiedergabe anhalten). Fährt den Pi **nie** herunter. |
 
 Andere Tasten lassen sich im Webinterface unter „Fernbedienung → Anlernen“ zuweisen.
 

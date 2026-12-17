@@ -44,9 +44,11 @@ type TV struct {
 	holdTimer *time.Timer // fires after LongPress
 	// OnLongPress is called (in its own goroutine) when OK/Info is held for LongPress.
 	OnLongPress func()
-	status      string // currently shown status message
-	lastPos     float64
-	stallSecs   int
+	// OnPower is called (in its own goroutine) for the power key.
+	OnPower   func()
+	status    string // currently shown status message
+	lastPos   float64
+	stallSecs int
 
 	learn chan string // non-nil while the web interface waits for a key
 	extra string      // extra status line (e.g. hotspot info)
@@ -347,6 +349,12 @@ func (tv *TV) HandleKey(ev KeyEvent) {
 		return
 	}
 	tv.lastKey = time.Now()
+	if action == "power" {
+		if !ev.Repeat && tv.OnPower != nil {
+			go tv.OnPower()
+		}
+		return
+	}
 	if tv.tvOff {
 		tv.tvOff = false
 		tv.playLocked(tv.cur, true)
@@ -604,6 +612,13 @@ func (tv *TV) CECStandby() {
 	tv.loadGen++
 	_, _ = tv.mpv.Command("stop")
 	tv.log.Add("Fernseher ausgeschaltet – Wiedergabe pausiert")
+}
+
+// TVOff reports whether playback is paused because the TV is off.
+func (tv *TV) TVOff() bool {
+	tv.mu.Lock()
+	defer tv.mu.Unlock()
+	return tv.tvOff
 }
 
 // CECWake: the TV was switched on – continue with the current channel.

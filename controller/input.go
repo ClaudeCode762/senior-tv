@@ -31,6 +31,7 @@ var actionNames = map[string]string{
 	"vol_up":   "Lauter",
 	"vol_down": "Leiser",
 	"mute":     "Stumm",
+	"power":    "Fernseher ein/aus (per HDMI-CEC)",
 	"0":        "Ziffer 0", "1": "Ziffer 1", "2": "Ziffer 2", "3": "Ziffer 3", "4": "Ziffer 4",
 	"5": "Ziffer 5", "6": "Ziffer 6", "7": "Ziffer 7", "8": "Ziffer 8", "9": "Ziffer 9",
 }
@@ -66,10 +67,17 @@ func defaultKeymap() map[string]string {
 	set("back", 0x131)        // BTN_EAST (B)
 	set("back", 174)          // KEY_EXIT (z. B. Kernel-CEC-Weiterleitung)
 	k["hat_up"], k["hat_down"] = "next", "prev"
+	for _, c := range powerKeyCodes {
+		k[c] = "power"
+	}
 	k["hat_left"], k["hat_right"] = "vol_down", "vol_up"
 	defaultCECKeymap(k)
 	return k
 }
+
+// powerKeyCodes: KEY_POWER, KEY_SLEEP, KEY_WAKEUP, KEY_POWER2. They switch the
+// TV via CEC – never the Raspberry Pi (logind ignores them, see install.sh).
+var powerKeyCodes = []string{"116", "142", "143", "356"}
 
 type KeyEvent struct {
 	Code    string // keymap key: decimal keycode or hat_*

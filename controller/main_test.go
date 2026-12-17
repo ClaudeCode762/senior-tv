@@ -243,3 +243,26 @@ func TestLongPress(t *testing.T) {
 		t.Fatal("long press not fired")
 	}
 }
+
+func TestPowerKeyNeverShutsDown(t *testing.T) {
+	km := defaultKeymap()
+	for _, c := range powerKeyCodes {
+		if km[c] != "power" {
+			t.Fatalf("key %s = %q", c, km[c])
+		}
+	}
+	c := &Config{Version: 2, Keymap: map[string]string{"28": "info"}}
+	c.fillDefaults()
+	if c.Keymap["116"] != "power" {
+		t.Fatalf("migration: %v", c.Keymap)
+	}
+	tv := &TV{cfg: &Config{Keymap: km}}
+	called := make(chan bool, 1)
+	tv.OnPower = func() { called <- true }
+	tv.HandleKey(KeyEvent{Code: "116"})
+	select {
+	case <-called:
+	case <-time.After(time.Second):
+		t.Fatal("power not handled")
+	}
+}

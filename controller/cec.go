@@ -301,6 +301,32 @@ func (c *CEC) powerState(state string) {
 	}
 }
 
+// TogglePower switches the TV on or to standby (power key on the remote).
+// Without CEC only playback is paused/resumed. Never shuts down the device.
+func (c *CEC) TogglePower() {
+	st := c.Status()
+	cfg := c.app.tv.Config()
+	usable := st.Available && cfg.CECEnabled && st.PhysAddr != "" && st.PhysAddr != "f.f.f.f"
+	if st.TVPower == "on" || (!usable && !c.app.tv.TVOff()) {
+		c.app.log.Add("Ein/Aus-Taste: Fernseher aus")
+		if usable {
+			go func() { _, _ = c.ctl(5*time.Second, "--to", "0", "--standby") }()
+			c.setStatus(func(s *CECStatus) { s.TVPower = "standby" })
+		}
+		c.app.tv.CECStandby()
+		return
+	}
+	c.app.log.Add("Ein/Aus-Taste: Fernseher an")
+	if usable {
+		go func() {
+			_, _ = c.ctl(5*time.Second, "--to", "0", "--image-view-on")
+			c.announce()
+		}()
+		c.setStatus(func(s *CECStatus) { s.TVPower = "on" })
+	}
+	c.app.tv.CECWake()
+}
+
 // announce tells the TV that we are the active source (so it forwards remote keys).
 func (c *CEC) announce() {
 	pa := c.Status().PhysAddr
