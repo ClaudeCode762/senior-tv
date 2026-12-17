@@ -231,3 +231,9 @@ Noch offen bzw. nicht auf echter Hardware getestet:
 | Captive Portal auf manchen Handys zickig | Fallback-Adresse `http://10.42.0.1` am TV einblenden |
 | `seniortv.local` (mDNS) im Heimnetz nicht auflösbar | IP-Adresse zusätzlich am TV (Info-Taste lang) und im Router sichtbar |
 | waipu/Privatsender | bewusst ausgeschlossen (DRM + AGB) |
+
+### Nachtrag: Bluetooth, Einrichtungs-WLAN, HDMI
+- Bluetooth-Fernbedienungen: `bluetooth.go` (bluetoothctl: suchen, koppeln mit Agent NoInputNoOutput, vertrauen, verbinden, entfernen), Webinterface „Fernbedienung → Bluetooth“. Gekoppelte HID-Geräte laufen über den normalen evdev-Eingang.
+- Einrichtungs-WLAN: Raspberry Pi OS liefert WLAN in NetworkManager abgeschaltet aus (`WirelessEnabled=false`) → Installer schaltet es ein, Controller ruft vor dem Hotspot `nmcli radio wifi on`. Ohne Kabel und ohne gespeichertes WLAN öffnet der Hotspot nach 15 s.
+- OK/Info 5 s halten → Einrichtungs-WLAN öffnen/schließen (evdev-Loslass-Ereignisse, CEC „User Control Released“ bzw. Zeitablauf). Manuell geöffnet schließt es nach 15 min, falls ein WLAN gespeichert ist. Zusätzlich Knopf unter „Netzwerk“.
+- HDMI: `video=HDMI-A-1:1280x720@60D` erzwingt den Ausgang (KMS ignoriert `hdmi_force_hotplug`). Regenbogen-Splash wieder an als Boot-Anzeige. mpv weicht auf `vo=drm` aus, wenn `vo=gpu` nicht startet.

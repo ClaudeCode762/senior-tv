@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 const master = `#EXTM3U
@@ -197,5 +198,48 @@ func TestUserSatipList(t *testing.T) {
 	}
 	if !strings.HasPrefix(cfg.SatIP.URLs["daserste"], "rtsp://10.0.0.5/?src=1") {
 		t.Fatal(cfg.SatIP.URLs["daserste"])
+	}
+}
+
+func TestBluetoothParse(t *testing.T) {
+	out := "\x1b[0;94m[bluetooth]\x1b[0m# Device AA:BB:CC:DD:EE:01 FLIRC Remote\nDevice aa:bb:cc:dd:ee:02 Xbox Wireless Controller\nDevice AA:BB:CC:DD:EE:01 dup\ngarbage\n"
+	list := parseBTDevices(stripANSI(out))
+	if len(list) != 2 || list[0].Name != "FLIRC Remote" || list[1].MAC != "AA:BB:CC:DD:EE:02" {
+		t.Fatalf("devices: %+v", list)
+	}
+	d := list[1]
+	parseBTInfo(&d, "Device AA:BB:CC:DD:EE:02 (public)\n\tName: Xbox Wireless Controller\n\tAlias: Xbox\n\tIcon: input-gaming\n\tPaired: yes\n\tTrusted: no\n\tConnected: yes\n\tRSSI: 0xffffffc4 (-60)\n")
+	if d.Icon != "input-gaming" || !d.Paired || !d.Connected || d.Trusted || d.RSSI != -60 || d.Name != "Xbox Wireless Controller" {
+		t.Fatalf("info: %+v", d)
+	}
+	if _, ok := validMAC("aa:bb:cc:dd:ee:ff; rm -rf /"); ok {
+		t.Fatal("bad MAC accepted")
+	}
+}
+
+func TestLongPress(t *testing.T) {
+	old := LongPress
+	LongPress = 50 * time.Millisecond
+	defer func() { LongPress = old }()
+	tv := &TV{cfg: &Config{Keymap: map[string]string{"28": "info"}}}
+	fired := make(chan bool, 2)
+	tv.OnLongPress = func() { fired <- true }
+	// kurz gedrückt: kein Auslösen
+	tv.mu.Lock()
+	tv.startHoldLocked("28")
+	tv.mu.Unlock()
+	tv.HandleKey(KeyEvent{Code: "28", Release: true})
+	time.Sleep(100 * time.Millisecond)
+	if len(fired) != 0 {
+		t.Fatal("short press fired")
+	}
+	// gehalten: auslösen
+	tv.mu.Lock()
+	tv.startHoldLocked("28")
+	tv.mu.Unlock()
+	select {
+	case <-fired:
+	case <-time.After(time.Second):
+		t.Fatal("long press not fired")
 	}
 }

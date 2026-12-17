@@ -33,6 +33,7 @@
   <section class="card" data-step="3" hidden>
     <h2>Schritt 3 von 4: Fernbedienung</h2>
     <p>Erkannte Geräte: <span id="wiz-devices">–</span></p>
+    <p class="hint">Bluetooth-Fernbedienung? Unter „Fernbedienung → Bluetooth-Gerät suchen“ koppeln (nach der Einrichtung).</p>
     <p>Die üblichen Tasten (Pfeile, Programm +/−, Ziffern, OK) funktionieren meist sofort.
        Probieren Sie es aus: Schaltet der Fernseher um? Falls nicht, können Sie die Tasten unter
        „Fernbedienung“ anlernen.</p>
@@ -104,6 +105,12 @@
     <label class="check"><input type="checkbox" id="cec_keys" data-cfg> Mit der Fernbedienung des Fernsehers umschalten</label>
     <label class="check"><input type="checkbox" id="cec_standby" data-cfg> Fernseher aus → Wiedergabe anhalten (spart Datenvolumen)</label>
     <p class="hint">Am Fernseher muss CEC eingeschaltet sein (heißt je nach Hersteller z. B. Anynet+, SimpLink, Bravia Sync, EasyLink oder HDMI-CEC).</p>
+    <h3>Bluetooth-Fernbedienung</h3>
+    <div id="bt-status"><p class="hint">Wird geladen …</p></div>
+    <div id="bt-paired" class="list"></div>
+    <div class="actions"><button type="button" class="secondary" id="bt-scan-btn" onclick="btScan()">Bluetooth-Gerät suchen</button></div>
+    <p class="hint">Vorher die Fernbedienung (oder Tastatur/Controller) in den Kopplungsmodus bringen – meist eine Taste einige Sekunden gedrückt halten, bis ein Licht blinkt.</p>
+    <div id="bt-found" class="list"></div>
     <h3>Tasten anlernen</h3>
     <p class="hint">„Anlernen“ drücken, dann innerhalb von 20 Sekunden die gewünschte Taste drücken – auf der USB-Fernbedienung, dem Controller oder der TV-Fernbedienung (CEC).</p>
     <div id="learn-list" class="list"></div>
@@ -139,6 +146,10 @@
       <button type="button" class="secondary" onclick="scanWifi('wifi-list')">Anderes WLAN wählen</button>
       <div id="wifi-list" class="list"></div>
     </div>
+    <h3>Einrichtungs-WLAN</h3>
+    <p class="hint">Öffnet das WLAN „SeniorTV-Einrichtung“ (ohne Passwort), z. B. um ein neues Heim-WLAN einzurichten.
+      Geht auch ohne Handy: <b>OK-Taste 5 Sekunden gedrückt halten</b>. Es schließt sich nach 15 Minuten wieder, wenn ein WLAN eingerichtet ist.</p>
+    <div class="actions"><button type="button" class="secondary" onclick="if(confirm('Einrichtungs-WLAN öffnen? Die Verbindung zu dieser Seite kann dabei abbrechen.'))post('/api/system',{action:'hotspot'}).then(r=>toast(r.message))">Einrichtungs-WLAN öffnen</button></div>
   </section>
 
   <section class="card tab" id="tab-wartung" hidden>

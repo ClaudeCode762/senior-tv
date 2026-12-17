@@ -86,7 +86,7 @@ log "Plattform: $PLATFORM ($ARCH)"
 log "Installiere Pakete"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
-PKGS="mpv v4l-utils iw rfkill network-manager dnsmasq-base avahi-daemon libnss-mdns fonts-dejavu-core ca-certificates curl alsa-utils dbus"
+PKGS="mpv v4l-utils iw rfkill bluez network-manager dnsmasq-base avahi-daemon libnss-mdns fonts-dejavu-core ca-certificates curl alsa-utils dbus"
 apt-cache show polkitd >/dev/null 2>&1 && PKGS="$PKGS polkitd" || PKGS="$PKGS policykit-1"
 # shellcheck disable=SC2086
 apt-get install -y -q --no-install-recommends $PKGS
@@ -120,7 +120,7 @@ install -m 0644 "$SRC/channels/channels.json" /usr/share/seniortv/channels.json
 # ---------------------------------------------------------------- Benutzer
 log "Lege Benutzer seniortv an"
 id seniortv >/dev/null 2>&1 || useradd --system --home-dir /var/lib/seniortv --shell /usr/sbin/nologin seniortv
-for g in video render input audio netdev; do
+for g in video render input audio netdev bluetooth; do
 	getent group "$g" >/dev/null && usermod -aG "$g" seniortv
 done
 install -d -o seniortv -g seniortv -m 0755 /var/lib/seniortv
@@ -172,7 +172,7 @@ Wants=network.target
 [Service]
 User=seniortv
 Group=seniortv
-SupplementaryGroups=video render input audio
+SupplementaryGroups=video render input audio bluetooth
 # NET_BIND_SERVICE: Webinterface auf Port 80; NET_ADMIN: HDMI-CEC-Monitor (cec-ctl --monitor)
 AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_NET_ADMIN
 RuntimeDirectory=seniortv
@@ -243,19 +243,31 @@ if [ "$PLATFORM" = pi ]; then
 	fi
 	cat >/etc/systemd/system/seniortv-wifi.service <<'EOF2'
 [Unit]
-Description=Senior-TV: WLAN entsperren (Land DE)
-Before=NetworkManager.service
-After=systemd-rfkill.service
+Description=Senior-TV: WLAN und Bluetooth entsperren (Land DE)
+After=systemd-rfkill.service NetworkManager.service
+Wants=NetworkManager.service
 
 [Service]
 Type=oneshot
 ExecStart=-/usr/sbin/rfkill unblock wifi
+ExecStart=-/usr/sbin/rfkill unblock bluetooth
 ExecStart=-/usr/sbin/iw reg set DE
+# Raspberry Pi OS schaltet WLAN in NetworkManager ab, bis ein Land gesetzt ist
+ExecStart=-/usr/bin/nmcli radio wifi on
 
 [Install]
 WantedBy=multi-user.target
 EOF2
 	systemctl enable seniortv-wifi.service 2>/dev/null || true
+	# WLAN in NetworkManager einschalten (Raspberry Pi OS liefert es ausgeschaltet aus)
+	install -d /var/lib/NetworkManager
+	if [ -f /var/lib/NetworkManager/NetworkManager.state ]; then
+		sed -i 's/^WirelessEnabled=.*/WirelessEnabled=true/' /var/lib/NetworkManager/NetworkManager.state
+	else
+		printf '[main]\nNetworkingEnabled=true\nWirelessEnabled=true\nWWANEnabled=true\n' >/var/lib/NetworkManager/NetworkManager.state
+	fi
+	# gespeicherte rfkill-Sperren verwerfen
+	rm -f /var/lib/systemd/rfkill/*
 	# Ersteinrichtungs-Assistent von Raspberry Pi OS (Benutzer anlegen) würde den Bildschirm blockieren
 	systemctl disable userconfig.service 2>/dev/null || true
 	systemctl mask userconfig.service 2>/dev/null || true
@@ -270,6 +282,21 @@ if [ "$KEEP_HOSTNAME" = 0 ]; then
 	fi
 	in_chroot || hostnamectl set-hostname "$HOSTNAME_NEW" 2>/dev/null || true
 fi
+
+# ---------------------------------------------------------------- Bluetooth
+log "Richte Bluetooth für Fernbedienungen ein"
+if [ -f /etc/bluetooth/main.conf ]; then
+	# Adapter beim Start einschalten, damit gekoppelte Fernbedienungen sich selbst verbinden
+	if grep -q '^#\?AutoEnable' /etc/bluetooth/main.conf; then
+		sed -i 's/^#\?AutoEnable.*/AutoEnable=true/' /etc/bluetooth/main.conf
+	fi
+fi
+if [ -f /etc/bluetooth/input.conf ]; then
+	# manche günstige Fernbedienungen/Controller koppeln sonst nicht
+	sed -i 's/^#\?ClassicBondedOnly.*/ClassicBondedOnly=false/' /etc/bluetooth/input.conf
+fi
+systemctl enable bluetooth.service 2>/dev/null || true
+[ "$PLATFORM" = pi ] && systemctl enable hciuart.service 2>/dev/null || true
 
 # ---------------------------------------------------------------- Bildschirm ruhig stellen
 if [ "$QUIET" = 1 ]; then
@@ -295,8 +322,16 @@ if [ "$PLATFORM" = pi ]; then
 	CFG=/boot/firmware/config.txt; [ -f "$CFG" ] || CFG=/boot/config.txt
 	if [ -f "$CFG" ]; then
 		grep -q '^dtoverlay=vc4-kms-v3d' "$CFG" || echo 'dtoverlay=vc4-kms-v3d' >>"$CFG"
-		grep -q '^disable_splash=' "$CFG" || echo 'disable_splash=1' >>"$CFG"
+		# Regenbogen beim Start sichtbar lassen: zeigt, dass der Pi bootet
+		sed -i '/^disable_splash=1$/d' "$CFG"
 		grep -q '^hdmi_force_hotplug=' "$CFG" || echo 'hdmi_force_hotplug=1' >>"$CFG"
+	fi
+	# Mit KMS wirkt hdmi_force_hotplug nicht: HDMI-Ausgang im Kernel erzwingen (720p),
+	# sonst bleibt der Fernseher auf "Kein Signal", wenn er beim Start aus war
+	# oder das EDID über den Mini-HDMI-Adapter nicht gelesen werden kann.
+	CMD=/boot/firmware/cmdline.txt; [ -f "$CMD" ] || CMD=/boot/cmdline.txt
+	if [ -f "$CMD" ] && ! grep -q 'video=HDMI-A-1' "$CMD"; then
+		sed -i '1s/$/ video=HDMI-A-1:1280x720@60D/' "$CMD"
 	fi
 fi
 

@@ -263,6 +263,50 @@ async function connectWifi(btn) {
   toast(r.message);
 }
 
+// ---------- Bluetooth ----------
+const btIcon = i => ({'input-keyboard': '⌨️', 'input-gaming': '🎮', 'input-mouse': '🖱️', 'input-tablet': '✏️'}[i] || (String(i).startsWith('audio') ? '🎧' : '📶'));
+async function loadBT() {
+  let st;
+  try { st = await (await fetch('/api/bt/status')).json(); } catch (e) { return; }
+  if (!st.available) {
+    $('bt-status').innerHTML = '<p class="warn">Kein Bluetooth gefunden (Raspberry Pi Zero W/2 W hat es eingebaut, sonst USB-Bluetooth-Stick).</p>';
+    $('bt-scan-btn').disabled = true;
+    $('bt-paired').innerHTML = '';
+    return;
+  }
+  $('bt-scan-btn').disabled = !!st.busy;
+  $('bt-status').innerHTML = st.devices && st.devices.length ? '<p>Gekoppelte Geräte:</p>' : '<p class="hint">Noch kein Bluetooth-Gerät gekoppelt.</p>';
+  $('bt-paired').innerHTML = (st.devices || []).map(d =>
+    `<div class="item"><span class="name">${btIcon(d.icon)} ${esc(d.name || d.mac)} <small>${d.connected ? '<span class="ok">verbunden</span>' : 'nicht verbunden'}</small></span>
+     ${d.connected ? '' : `<button type="button" class="secondary" onclick="btDo('connect','${esc(d.mac)}',this)">Verbinden</button>`}
+     <button type="button" class="danger" onclick="if(confirm('${esc(d.name || d.mac)} entfernen?'))btDo('remove','${esc(d.mac)}',this)">Entfernen</button></div>`).join('');
+}
+async function btScan() {
+  const btn = $('bt-scan-btn');
+  btn.disabled = true;
+  $('bt-found').innerHTML = '<p>Suche läuft (ca. 15 Sekunden) …</p>';
+  try {
+    const list = await post('/api/bt/scan', {});
+    $('bt-found').innerHTML = list.length ? '<p>Gefunden – passendes Gerät koppeln:</p>' + list.map(d =>
+      `<div class="item"><span class="name">${btIcon(d.icon)} ${esc(d.name || d.mac)} <small>${esc(d.mac)}</small></span>
+       <button type="button" onclick="btDo('pair','${esc(d.mac)}',this)">Koppeln</button></div>`).join('')
+      : '<p class="warn">Nichts gefunden. Ist das Gerät im Kopplungsmodus (Licht blinkt)?</p>';
+  } catch (e) { $('bt-found').innerHTML = ''; }
+  btn.disabled = false;
+}
+async function btDo(action, mac, btn) {
+  btn.disabled = true;
+  const old = btn.textContent;
+  btn.textContent = action === 'pair' ? 'Koppeln …' : '…';
+  try {
+    const r = await post('/api/bt/' + action, {mac});
+    toast(r.message);
+    if (action === 'pair') $('bt-found').innerHTML = '';
+  } catch (e) { /* toast zeigt Fehler */ }
+  btn.disabled = false; btn.textContent = old;
+  loadBT(); load();
+}
+
 // ---------- Wartung ----------
 function renderLog() {
   $('log').innerHTML = (S.log || []).slice(0, 60).map(l =>
@@ -284,6 +328,7 @@ async function factoryReset() {
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
   document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('active', x === b));
   document.querySelectorAll('.tab').forEach(t => t.hidden = t.id !== 'tab-' + b.dataset.tab);
+  if (b.dataset.tab === 'fb') loadBT();
 });
 
 load();

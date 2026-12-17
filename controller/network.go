@@ -150,9 +150,77 @@ func wifiConnect(ssid, password string) error {
 	return nil
 }
 
+func (app *App) closeHotspot() {
+	app.hotspotMu.Lock()
+	app.manualHotspot = time.Time{}
+	app.hotspotMu.Unlock()
+	app.log.Add("Einrichtungs-WLAN geschlossen")
+	_, _ = nmcli(15*time.Second, "con", "down", hotspotCon)
+	app.tv.SetSetup(nil)
+}
+
 func hotspotUp() error {
+	// Raspberry Pi OS liefert das WLAN in NetworkManager ausgeschaltet aus
+	_, _ = nmcli(10*time.Second, "radio", "wifi", "on")
 	_, err := nmcli(30*time.Second, "con", "up", hotspotCon)
 	return err
+}
+
+// savedWifi reports whether a WiFi profile other than the setup hotspot exists.
+func savedWifi() bool {
+	out, err := nmcli(5*time.Second, "-t", "-f", "NAME,TYPE", "con", "show")
+	if err != nil {
+		return true // im Zweifel normal abwarten
+	}
+	for _, l := range strings.Split(out, "\n") {
+		f := splitTerse(l)
+		if len(f) >= 2 && f[1] == "802-11-wireless" && f[0] != hotspotCon {
+			return true
+		}
+	}
+	return false
+}
+
+// ToggleHotspot is bound to a long press on OK/Info.
+func (app *App) ToggleHotspot() {
+	if haveNM() && netStatus().Hotspot {
+		app.closeHotspot()
+		return
+	}
+	app.OpenHotspot()
+}
+
+// OpenHotspot opens the setup WiFi on request (long press on OK, web button).
+// It closes again after 15 minutes if a normal WiFi is configured.
+func (app *App) OpenHotspot() {
+	if !haveNM() {
+		return
+	}
+	app.log.Add("Einrichtungs-WLAN von Hand geöffnet")
+	app.tv.SetExtra("Einrichtungs-WLAN wird geöffnet …")
+	app.hotspotMu.Lock()
+	app.manualHotspot = time.Now()
+	app.hotspotMu.Unlock()
+	if err := hotspotUp(); err != nil {
+		app.log.Add("Einrichtungs-WLAN konnte nicht gestartet werden: " + err.Error())
+		app.tv.SetExtra("Einrichtungs-WLAN konnte nicht gestartet werden")
+		return
+	}
+	app.tv.SetExtra("")
+	app.tv.SetSetup(hotspotSetupInfo())
+}
+
+func hotspotSetupInfo() *SetupInfo {
+	return &SetupInfo{
+		Always: true,
+		Title:  "Einrichtung mit dem Handy",
+		QRs: []QRItem{
+			{"1. WLAN verbinden", "WIFI:T:nopass;S:" + hotspotCon + ";;"},
+			{"2. Einrichtung öffnen", "http://10.42.0.1/"},
+		},
+		Lines: []string{"WLAN: " + hotspotCon + " (ohne Passwort)", "Adresse: http://10.42.0.1",
+			"Zum Schließen: OK-Taste 5 Sekunden halten oder 15 Minuten warten"},
+	}
 }
 
 // NetManager opens the setup hotspot when there is no network for a while
@@ -164,6 +232,7 @@ func (app *App) NetManager() {
 			time.Sleep(15 * time.Second)
 		}
 	}
+	_, _ = nmcli(10*time.Second, "radio", "wifi", "on")
 	offlineSince := time.Now()
 	for {
 		st := netStatus()
@@ -171,14 +240,14 @@ func (app *App) NetManager() {
 		switch {
 		case st.Hotspot:
 			app.tv.SetExtra("")
-			app.tv.SetSetup(&SetupInfo{
-				Title: "Einrichtung mit dem Handy",
-				QRs: []QRItem{
-					{"1. WLAN verbinden", "WIFI:T:nopass;S:" + hotspotCon + ";;"},
-					{"2. Einrichtung öffnen", "http://10.42.0.1/"},
-				},
-				Lines: []string{"WLAN: " + hotspotCon + " (ohne Passwort)", "Adresse: http://10.42.0.1"},
-			})
+			app.hotspotMu.Lock()
+			manual := app.manualHotspot
+			app.hotspotMu.Unlock()
+			if !manual.IsZero() && time.Since(manual) > 15*time.Minute && savedWifi() {
+				app.closeHotspot()
+				break
+			}
+			app.tv.SetSetup(hotspotSetupInfo())
 		case online:
 			offlineSince = time.Now()
 			app.tv.SetExtra("")
@@ -186,7 +255,11 @@ func (app *App) NetManager() {
 		default:
 			app.tv.SetExtra("Keine Internetverbindung – bitte Router prüfen")
 			wait := 10 * time.Minute
-			if !app.tv.Config().SetupDone {
+			switch {
+			case !savedWifi():
+				// kein WLAN eingerichtet und kein Kabel: sofort Einrichtungs-WLAN
+				wait = 15 * time.Second
+			case !app.tv.Config().SetupDone:
 				wait = 45 * time.Second
 			}
 			if st.WifiDevice != "" && time.Since(offlineSince) > wait {

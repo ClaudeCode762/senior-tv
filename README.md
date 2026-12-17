@@ -12,6 +12,13 @@ Plan und Hintergründe: [PLAN.md](PLAN.md)
 2. Mit dem **Raspberry Pi Imager** auf eine microSD-Karte schreiben: „Eigenes Image“ wählen.
    - Optional im Imager unter „Einstellungen anpassen“ gleich das **WLAN** eintragen, dann entfällt das Einrichtungs-WLAN. Dort kann man auch SSH und einen Benutzer für die Fernwartung anlegen.
 3. Karte in den Pi stecken, HDMI und Fernbedienung anschließen, Strom an. Der erste Start dauert 1–2 Minuten, die Karte wird dabei vergrößert. Dann erscheint der QR-Code.
+   - Ohne Kabel und ohne im Imager eingetragenes WLAN öffnet sich sofort das WLAN **SeniorTV-Einrichtung** (ohne Passwort); der Fernseher zeigt zwei QR-Codes dafür.
+   - Jederzeit von Hand: **OK-Taste 5 Sekunden gedrückt halten** öffnet (bzw. schließt) das Einrichtungs-WLAN.
+
+**Fernseher zeigt „Kein Signal“?**
+- Beim Start erscheint kurz ein Farbverlauf (Regenbogen). Fehlt er: Karte neu beschreiben, Netzteil (≥ 1,2 A) und Mini-HDMI-Adapter prüfen.
+- Der HDMI-Ausgang ist fest auf 720p eingestellt (`video=HDMI-A-1:1280x720@60D` in `cmdline.txt`), auch wenn der Fernseher beim Start aus ist.
+- Kann der Bildausgabe-Weg (`vo=gpu`) nicht starten, weicht Senior-TV automatisch auf `vo=drm` aus.
 
 Basis: Raspberry Pi OS Lite 32 Bit (Trixie). Läuft auf Pi Zero W, Zero 2 W, 3, 4 und 5.
 Selbst bauen: `make pi` (Linux, root, `qemu-user-static`).
@@ -101,7 +108,11 @@ VBoxManage startvm SeniorTV
 | Zurück / Gamepad B | letzter Sender |
 | ◀ ▶ / Vol± | Lautstärke |
 
+| OK 5 Sekunden halten | Einrichtungs-WLAN öffnen/schließen |
+
 Andere Tasten lassen sich im Webinterface unter „Fernbedienung → Anlernen“ zuweisen.
+
+**Bluetooth-Fernbedienung, -Tastatur oder -Controller:** Webinterface → „Fernbedienung → Bluetooth-Gerät suchen“, Gerät in den Kopplungsmodus bringen, „Koppeln“. Gekoppelte Geräte verbinden sich nach dem Einschalten selbst wieder. Pi Zero W / Zero 2 W haben Bluetooth eingebaut, sonst ein USB-Bluetooth-Stick.
 
 **Fernbedienung des Fernsehers (HDMI-CEC, Raspberry Pi):** Ist CEC am Fernseher eingeschaltet (Anynet+, SimpLink, Bravia Sync, EasyLink …), schalten Pfeiltasten, Programm +/− und Ziffern der TV-Fernbedienung um.
 Wird der Fernseher ausgeschaltet, hält Senior-TV den Stream an. Beim Einschalten läuft er weiter.

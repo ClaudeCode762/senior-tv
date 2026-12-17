@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -27,6 +28,10 @@ type App struct {
 	dataDir  string
 	shipped  string
 	exit     func(int)
+	bt       *Bluetooth
+
+	hotspotMu     sync.Mutex
+	manualHotspot time.Time // Einrichtungs-WLAN von Hand geöffnet (schließt nach 15 min)
 }
 
 func main() {
@@ -67,6 +72,9 @@ func main() {
 	go app.tv.proxy.Run()
 	app.log.Add("Senior-TV " + version + " gestartet")
 
+	app.tv.OnLongPress = app.ToggleHotspot
+	app.bt = &Bluetooth{}
+	go app.bt.KeepPowered()
 	go app.mpv.Run(app.tv.OnMPVStart)
 	go func() {
 		for ev := range app.mpv.Events {

@@ -15,9 +15,10 @@ type QRItem struct {
 
 // SetupInfo describes the full-screen setup hint shown on the TV during first setup.
 type SetupInfo struct {
-	Title string
-	QRs   []QRItem
-	Lines []string
+	Always bool // auch nach abgeschlossener Einrichtung zeigen (Einrichtungs-WLAN aktiv)
+	Title  string
+	QRs    []QRItem
+	Lines  []string
 }
 
 func (s *SetupInfo) key() string {

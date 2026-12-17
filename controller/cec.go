@@ -31,6 +31,20 @@ type CEC struct {
 
 	lastCode string
 	lastAt   time.Time
+	relTimer *time.Timer
+}
+
+// armRelease emits a release for code unless the TV repeats the press soon.
+// Not every TV sends "User Control Released", but all repeat a held key.
+func (c *CEC) armRelease(code string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.relTimer != nil {
+		c.relTimer.Stop()
+	}
+	c.relTimer = time.AfterFunc(700*time.Millisecond, func() {
+		c.app.tv.HandleKey(KeyEvent{Code: code, Release: true})
+	})
 }
 
 type CECStatus struct {
@@ -202,6 +216,7 @@ func (c *CEC) monitor() error {
 
 const (
 	cecUserControlPressed = 0x44
+	cecUserControlRelease = 0x45
 	cecStandby            = 0x36
 	cecRequestActiveSrc   = 0x85
 	cecSetStreamPath      = 0x86
@@ -217,6 +232,16 @@ func (c *CEC) handle(m cecMsg) {
 		return
 	}
 	switch m.Opcode {
+	case cecUserControlRelease:
+		c.mu.Lock()
+		code := c.lastCode
+		if c.relTimer != nil {
+			c.relTimer.Stop()
+		}
+		c.mu.Unlock()
+		if code != "" {
+			c.app.tv.HandleKey(KeyEvent{Code: code, Release: true})
+		}
 	case cecStandby:
 		c.setStatus(func(s *CECStatus) { s.TVPower = "standby" })
 		if cfg.CECStandby {
@@ -234,6 +259,7 @@ func (c *CEC) handle(m cecMsg) {
 				c.mu.Unlock()
 				if cfg.CECKeys {
 					c.app.tv.HandleKey(KeyEvent{Code: code, Repeat: repeat})
+					c.armRelease(code)
 				}
 			}
 		}

@@ -72,8 +72,9 @@ func defaultKeymap() map[string]string {
 }
 
 type KeyEvent struct {
-	Code   string // keymap key: decimal keycode or hat_*
-	Repeat bool
+	Code    string // keymap key: decimal keycode or hat_*
+	Repeat  bool
+	Release bool // key released (only used for long-press detection)
 }
 
 // Input watches /dev/input/event* (hotplug by polling) and emits key events.
@@ -135,8 +136,11 @@ func (in *Input) readDevice(path string) {
 			val := int32(binary.LittleEndian.Uint32(e[4:8]))
 			switch typ {
 			case evKey:
-				if val == keyPressed || val == keyRepeat {
+				switch val {
+				case keyPressed, keyRepeat:
 					in.emit(KeyEvent{Code: strconv.Itoa(int(code)), Repeat: val == keyRepeat})
+				case 0:
+					in.emit(KeyEvent{Code: strconv.Itoa(int(code)), Release: true})
 				}
 			case evAbs:
 				switch code {

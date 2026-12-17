@@ -25,6 +25,8 @@ type MPV struct {
 	nextID  int64
 	pending map[int64]chan map[string]any
 	cmd     *exec.Cmd
+	// fallback: configured video output failed, use plain DRM output instead
+	fallback bool
 }
 
 func NewMPV(socket string, extraArgs []string) *MPV {
@@ -44,7 +46,13 @@ func (m *MPV) Run(onStart func()) {
 			time.Sleep(3 * time.Second)
 			continue
 		}
-		onStart()
+		if !m.fallback && !m.videoOK() {
+			log.Printf("mpv: Videoausgabe %q nicht verfügbar – weiche auf vo=drm aus", m.Args)
+			m.fallback = true
+			_ = m.cmd.Process.Kill()
+		} else {
+			onStart()
+		}
 		err := m.cmd.Wait()
 		log.Printf("mpv beendet: %v – Neustart", err)
 		m.mu.Lock()
@@ -80,6 +88,9 @@ func (m *MPV) startOnce() error {
 		"--cursor-autohide=always",
 		"--audio-fallback-to-null=yes", // ohne Soundkarte trotzdem Bild zeigen
 	}, m.Args...)
+	if m.fallback {
+		args = append(args, "--vo=drm", "--drm-mode=preferred")
+	}
 	m.cmd = exec.Command("mpv", args...)
 	m.cmd.Stdout = os.Stdout
 	m.cmd.Stderr = os.Stderr
@@ -133,6 +144,25 @@ func (m *MPV) readLoop(conn net.Conn) {
 			}
 		}
 	}
+}
+
+// videoOK reports whether mpv opened its (idle) video window. With
+// --force-window the VO is created right away; if it failed, current-vo
+// stays empty and nothing would ever show on the TV.
+func (m *MPV) videoOK() bool {
+	for i := 0; i < 30; i++ {
+		v, err := m.Get("current-vo")
+		if err == nil {
+			if s, _ := v.(string); s != "" {
+				return true
+			}
+		}
+		if m.cmd.ProcessState != nil {
+			return false
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	return false
 }
 
 func (m *MPV) Command(args ...any) (any, error) {

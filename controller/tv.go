@@ -40,9 +40,13 @@ type TV struct {
 	lastZap   time.Time
 	sleeping  bool
 	asking    bool
-	status    string // currently shown status message
-	lastPos   float64
-	stallSecs int
+	holdCode  string      // key currently held (for long press)
+	holdTimer *time.Timer // fires after LongPress
+	// OnLongPress is called (in its own goroutine) when OK/Info is held for LongPress.
+	OnLongPress func()
+	status      string // currently shown status message
+	lastPos     float64
+	stallSecs   int
 
 	learn chan string // non-nil while the web interface waits for a key
 	extra string      // extra status line (e.g. hotspot info)
@@ -296,9 +300,41 @@ func (tv *TV) Ticker() {
 }
 
 // HandleKey processes one key event from the remote.
+// LongPress is how long OK/Info must be held to open the setup WiFi.
+var LongPress = 5 * time.Second
+
+func (tv *TV) startHoldLocked(code string) {
+	if tv.holdTimer != nil {
+		tv.holdTimer.Stop()
+	}
+	tv.holdCode = code
+	var t *time.Timer
+	t = time.AfterFunc(LongPress, func() {
+		tv.mu.Lock()
+		fire := tv.holdTimer == t
+		tv.holdTimer = nil
+		cb := tv.OnLongPress
+		tv.mu.Unlock()
+		if fire && cb != nil {
+			cb()
+		}
+	})
+	tv.holdTimer = t
+}
+
 func (tv *TV) HandleKey(ev KeyEvent) {
 	tv.mu.Lock()
 	defer tv.mu.Unlock()
+	if ev.Release {
+		if ev.Code == tv.holdCode && tv.holdTimer != nil {
+			tv.holdTimer.Stop()
+			tv.holdTimer = nil
+		}
+		return
+	}
+	if !ev.Repeat && tv.learn == nil && tv.cfg.Keymap[ev.Code] == "info" {
+		tv.startHoldLocked(ev.Code)
+	}
 	if tv.learn != nil && !ev.Repeat {
 		select {
 		case tv.learn <- ev.Code:
@@ -482,7 +518,7 @@ func (tv *TV) SetSetup(s *SetupInfo) {
 }
 
 func (tv *TV) drawSetupLocked() {
-	if tv.setup == nil || tv.cfg.SetupDone {
+	if tv.setup == nil || (tv.cfg.SetupDone && !tv.setup.Always) {
 		tv.mpv.Overlay(ovSetup, "")
 		return
 	}

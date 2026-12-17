@@ -37,6 +37,11 @@ func (app *App) routes() http.Handler {
 	mux.HandleFunc("/api/backup", app.apiBackup)
 	mux.HandleFunc("/api/restore", app.apiRestore)
 	mux.HandleFunc("/api/system", app.apiSystem)
+	mux.HandleFunc("/api/bt/status", app.apiBTStatus)
+	mux.HandleFunc("/api/bt/scan", app.apiBTScan)
+	mux.HandleFunc("/api/bt/pair", app.apiBTAction)
+	mux.HandleFunc("/api/bt/connect", app.apiBTAction)
+	mux.HandleFunc("/api/bt/remove", app.apiBTAction)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// captive portal: any foreign host name (hotspot DNS points everything here) → our page
@@ -299,6 +304,51 @@ func (app *App) apiWifiConnect(w http.ResponseWriter, r *http.Request) {
 	}()
 }
 
+func (app *App) apiBTStatus(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, app.bt.Status())
+}
+
+func (app *App) apiBTScan(w http.ResponseWriter, r *http.Request) {
+	if !onlyPost(w, r) {
+		return
+	}
+	list, err := app.bt.Scan(12 * time.Second)
+	if err != nil {
+		httpErr(w, 409, err.Error())
+		return
+	}
+	if list == nil {
+		list = []BTDevice{}
+	}
+	writeJSON(w, list)
+}
+
+func (app *App) apiBTAction(w http.ResponseWriter, r *http.Request) {
+	if !onlyPost(w, r) {
+		return
+	}
+	var in struct {
+		MAC string `json:"mac"`
+	}
+	_ = readJSON(r, &in)
+	var err error
+	msg := ""
+	switch r.URL.Path {
+	case "/api/bt/pair":
+		err, msg = app.bt.Pair(in.MAC), "Gekoppelt – die Tasten können jetzt unter „Tasten anlernen“ belegt werden."
+	case "/api/bt/connect":
+		err, msg = app.bt.Connect(in.MAC), "Verbunden."
+	case "/api/bt/remove":
+		err, msg = app.bt.Remove(in.MAC), "Gerät entfernt."
+	}
+	if err != nil {
+		httpErr(w, 409, err.Error())
+		return
+	}
+	app.log.Add("Bluetooth: " + msg + " (" + in.MAC + ")")
+	writeJSON(w, map[string]string{"message": msg})
+}
+
 func (app *App) apiSatDiscover(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, DiscoverSatIP(3*time.Second))
 }
@@ -492,6 +542,9 @@ func (app *App) apiSystem(w http.ResponseWriter, r *http.Request) {
 	case "reboot":
 		writeJSON(w, map[string]string{"message": "Gerät startet neu …"})
 		go func() { time.Sleep(time.Second); _ = exec.Command("systemctl", "reboot").Run() }()
+	case "hotspot":
+		writeJSON(w, map[string]string{"message": "Einrichtungs-WLAN „" + hotspotCon + "“ wird geöffnet – diese Verbindung kann dabei abbrechen."})
+		go func() { time.Sleep(time.Second); app.OpenHotspot() }()
 	case "restart-player":
 		writeJSON(w, map[string]string{"message": "Wiedergabe wird neu gestartet …"})
 		go func() { _, _ = app.mpv.Command("quit") }()
