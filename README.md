@@ -124,7 +124,7 @@ Die Optionen stehen im Webinterface unter „Fernbedienung → Fernseher (HDMI-C
 Webinterface → **Wartung → Software-Update → Nach Updates suchen / Update installieren**.
 Lädt das neueste [GitHub-Release](https://github.com/ClaudeCode762/senior-tv/releases) (Programm passend zu Pi/PC), prüft die SHA256-Prüfsumme, installiert und startet neu.
 Läuft die neue Version nicht, wird automatisch die vorige wiederhergestellt. Quelle änderbar in `/etc/seniortv/update.conf`.
-Neues Release: Tag `vX.Y.Z` pushen – CI legt Release mit Programmen, Prüfsummen und Images an.
+Neues Release: auf GitHub unter „Releases → Draft a new release“ einen Tag wie `0.2.0` anlegen und veröffentlichen – CI hängt Programme, Prüfsummen und Images an. Für ein schon vorhandenes Release: „Actions → build → Run workflow“ mit dem Tag.
 
 ## Protokolle
 

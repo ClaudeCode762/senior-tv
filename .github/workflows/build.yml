@@ -3,9 +3,17 @@ name: build
 on:
   push:
     branches: [main]
-    tags: ["v*"]
+    tags: ["v*", "[0-9]*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      release:
+        description: "Vorhandenes Release (Tag, z. B. 0.1.0) mit Programmen und Images füllen"
+        required: false
+
+env:
+  # Tag des Releases, das gebaut und befüllt wird (leer = kein Release)
+  REL: ${{ inputs.release || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || '' }}
 
 permissions:
   contents: write
@@ -17,21 +25,22 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          ref: ${{ env.REL || github.ref }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: controller/go.mod
       - run: make test
       - run: for f in install.sh image/build-vm.sh image/build-pi.sh; do bash -n "$f"; done
-      - run: make dist
+      - run: make dist ${{ env.REL && format('VERSION={0}', env.REL) || '' }}
       - uses: actions/upload-artifact@v4
         with:
           name: seniortv-binaries
           path: dist/
       - name: Release anlegen (Programme + Prüfsummen für das Update im Webinterface)
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: env.REL != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --generate-notes || gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+        run: gh release upload "$REL" dist/* --clobber || gh release create "$REL" dist/* --generate-notes
 
   vm-image:
     needs: test
@@ -41,6 +50,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          ref: ${{ env.REL || github.ref }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: controller/go.mod
@@ -48,7 +58,7 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q mmdebstrap debian-archive-keyring dosfstools mtools fdisk grub-efi-amd64-bin grub-common qemu-utils xz-utils
-      - run: make dist
+      - run: make dist ${{ env.REL && format('VERSION={0}', env.REL) || '' }}
       - run: sudo ./image/build-vm.sh build
       - run: sudo xz -T0 -6 build/seniortv-vm.vdi
       - uses: actions/upload-artifact@v4
@@ -57,10 +67,10 @@ jobs:
           path: build/seniortv-vm.vdi.xz
           compression-level: 0
       - name: Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: env.REL != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" build/seniortv-vm.vdi.xz --clobber
+        run: gh release upload "$REL" build/seniortv-vm.vdi.xz --clobber
 
   pi-image:
     needs: test
@@ -70,6 +80,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          ref: ${{ env.REL || github.ref }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: controller/go.mod
@@ -78,7 +89,7 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q qemu-user-static binfmt-support parted xz-utils e2fsprogs fdisk mtools
           grep -q enabled /proc/sys/fs/binfmt_misc/qemu-arm
-      - run: make dist
+      - run: make dist ${{ env.REL && format('VERSION={0}', env.REL) || '' }}
       - run: sudo ./image/build-pi.sh build
       - uses: actions/upload-artifact@v4
         with:
@@ -86,10 +97,10 @@ jobs:
           path: build/seniortv-pi.img.xz
           compression-level: 0
       - name: Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: env.REL != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" build/seniortv-pi.img.xz --clobber
+        run: gh release upload "$REL" build/seniortv-pi.img.xz --clobber
 
   channels-check:
     runs-on: ubuntu-24.04
