@@ -9,7 +9,9 @@ import android.view.KeyEvent
 import android.view.SurfaceView
 import android.view.View
 import android.view.WindowManager
+import android.provider.Settings
 import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.media3.common.VideoSize
 
 /** Vollbild-Fernsehen: Video, Einblendungen, Fernbedienung → Controller. */
@@ -30,6 +32,21 @@ class MainActivity : Activity() {
         osd = Osd(this, root)
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> layoutVideo() }
         ControllerService.start(this)
+        hintHomeGuard()
+    }
+
+    /** Einmaliger Hinweis, solange der Home-Tasten-Dienst nicht eingeschaltet ist. */
+    private fun hintHomeGuard() {
+        val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+            ?.contains("$packageName/") == true
+        val prefs = getSharedPreferences("ui", MODE_PRIVATE)
+        if (enabled || prefs.getBoolean("homeHint", false)) return
+        prefs.edit().putBoolean("homeHint", true).apply()
+        Toast.makeText(
+            this,
+            "Damit die Home-Taste zu Senior-TV zurückführt: Einstellungen → Bedienungshilfen → „Senior-TV Home-Taste“ einschalten.",
+            Toast.LENGTH_LONG,
+        ).show()
     }
 
     override fun onStart() {

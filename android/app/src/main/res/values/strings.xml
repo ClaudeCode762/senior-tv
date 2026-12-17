@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Senior-TV</string>
+    <string name="home_guard_label">Senior-TV Home-Taste</string>
+    <string name="home_guard_desc">Holt Senior-TV zurück, wenn die Home-Taste gedrückt wird oder der Fire TV startet.</string>
 </resources>
