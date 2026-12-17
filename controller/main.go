@@ -67,6 +67,7 @@ func main() {
 	}
 
 	app.mpv = NewMPV(*socket, readMPVArgs(*mpvConf))
+	app.mpv.OnLog = func(l string) { app.log.Add(l) }
 	app.tv = NewTV(app.mpv, app.store, cfg, base, app.log)
 	app.tv.proxy = &StreamProxy{Addr: *satipProxy}
 	go app.tv.proxy.Run()

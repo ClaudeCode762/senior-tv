@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -27,6 +28,8 @@ type MPV struct {
 	cmd     *exec.Cmd
 	// fallback: configured video output failed, use plain DRM output instead
 	fallback bool
+	// OnLog receives mpv's warning/error lines (shown under "Ereignisse").
+	OnLog func(string)
 }
 
 func NewMPV(socket string, extraArgs []string) *MPV {
@@ -71,7 +74,9 @@ func (m *MPV) startOnce() error {
 		"--idle=yes",
 		"--force-window=yes",
 		"--input-ipc-server=" + m.Socket,
-		"--no-terminal",
+		"--no-input-terminal", // Meldungen (Warnungen/Fehler) weiter auf stderr
+		"--term-osd=no",
+		"--ytdl=no", // kein yt-dlp-Versuch (auf dem Pi Zero sehr langsam)
 		"--msg-level=all=warn",
 		"--fullscreen=yes",
 		"--osc=no",
@@ -93,7 +98,12 @@ func (m *MPV) startOnce() error {
 	}
 	m.cmd = exec.Command("mpv", args...)
 	m.cmd.Stdout = os.Stdout
-	m.cmd.Stderr = os.Stderr
+	if pr, pw, err := os.Pipe(); err == nil {
+		m.cmd.Stderr = pw
+		go m.forwardLog(pr, pw)
+	} else {
+		m.cmd.Stderr = os.Stderr
+	}
 	m.cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM} // mpv ends with the controller
 	if err := m.cmd.Start(); err != nil {
 		return err
@@ -143,6 +153,34 @@ func (m *MPV) readLoop(conn net.Conn) {
 			default: // drop if nobody listens
 			}
 		}
+	}
+}
+
+// forwardLog copies mpv's stderr to our log and passes errors on to OnLog
+// (each distinct line at most once a minute).
+func (m *MPV) forwardLog(r, w *os.File) {
+	defer r.Close()
+	go func() {
+		// close our write end once mpv has inherited it
+		time.Sleep(2 * time.Second)
+		w.Close()
+	}()
+	seen := map[string]time.Time{}
+	sc := bufio.NewScanner(r)
+	for sc.Scan() {
+		l := strings.TrimSpace(sc.Text())
+		if l == "" {
+			continue
+		}
+		fmt.Fprintln(os.Stderr, "mpv: "+l)
+		if m.OnLog == nil || time.Since(seen[l]) < time.Minute {
+			continue
+		}
+		seen[l] = time.Now()
+		if len(seen) > 200 {
+			seen = map[string]time.Time{}
+		}
+		m.OnLog("Player: " + l)
 	}
 }
 
