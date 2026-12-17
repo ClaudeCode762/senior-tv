@@ -1,6 +1,6 @@
 # Senior-TV – Plan
 
-Ziel: Raspberry Pi Zero W am Fernseher, der nach dem Einschalten sofort ein Programm zeigt. Bedienung mit einfacher USB-Fernbedienung, FLIRC-USB-Adapter (beliebige IR-Fernbedienung) oder USB-Gamecontroller: Programm hoch/runter, Zifferntasten, mehr nicht. Kein Menü, kein Desktop, keine Updates-Dialoge.
+Ziel: Raspberry Pi Zero W am Fernseher, der nach dem Einschalten sofort ein Programm zeigt. Einrichtung und Einstellungen einmalig über ein Webinterface, danach Bedienung nur mit einfacher USB-Fernbedienung, FLIRC-USB-Adapter (beliebige IR-Fernbedienung) oder USB-Gamecontroller: Programm hoch/runter, Zifferntasten, mehr nicht. Kein Menü, kein Desktop, keine Updates-Dialoge.
 
 ---
 
@@ -53,11 +53,13 @@ Empfehlung: Software für Zero W bauen, aber **Pi Zero 2 W** (gleiche Bauform, g
 │   ├─ Eingaben: evdev (USB-FB, FLIRC, Gamepad); CEC nur TV an/aus        │
 │   ├─ steuert mpv über JSON-IPC-Socket                                    │
 │   ├─ Watchdog: Stream hängt → Neustart, Fallback-URL                     │
-│   └─ OSD-Texte (Sendername, "Kein Empfang", Uhrzeit)                     │
+│   ├─ OSD-Texte (Sendername, "Kein Empfang", Uhrzeit, Setup-QR-Code)      │
+│   └─ Webinterface (eingebettet, net/http, Port 80, seniortv.local)       │
 │                                                                          │
 │  mpv  --vo=gpu --gpu-context=drm --hwdec=v4l2m2m-copy (kein X/Wayland)   │
 │                                                                          │
-│  systemd: seniortv.service, Hardware-Watchdog, NetworkManager            │
+│  systemd: seniortv.service, Hardware-Watchdog, NetworkManager, avahi     │
+│  /data (rw-Partition): config.json, config.last-good.json, state.json    │
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -65,6 +67,7 @@ Komponenten:
 - **OS-Basis**: Raspberry Pi OS Lite 32-bit (unterstützt Zero W weiterhin), gebaut mit `pi-gen` + eigener Stage → reproduzierbares `.img`.
 - **Player**: `mpv` direkt auf DRM/KMS, Hardware-Decoding V4L2-M2M. Fallback-Profil `--hwdec=no` + 540p falls HW-Decode zickt (früh auf echter Hardware testen!).
 - **Controller**: Go (ARMv6-tauglich, ~10 MB RAM, startet schnell). Alternative Python verworfen: langsamer Start, mehr RAM.
+- **Webinterface im Controller**: kein separater Webserver; statisches HTML/CSS/JS per `go:embed`, JSON-API. Änderungen wirken sofort (Controller lädt Config live).
 - **Variantenwahl im Controller**: Master-`.m3u8` selbst parsen und direkt die passende Variante an mpv geben → unabhängig von mpv-Optionen, CPU-Last planbar.
 
 ---
@@ -102,15 +105,51 @@ Komponenten:
 
 ---
 
-## 5. Einrichtung & Wartung (für Angehörige)
+## 5. Webinterface – „einmal einrichten, nie mehr anfassen“
 
-- **WLAN-Einrichtung**:
-  - Variante A: Datei `seniortv.txt` auf der Boot-Partition (SSID, Passwort, Regionalsender) → beim Boot übernommen und gelöscht.
-  - Variante B: kein WLAN bekannt → Pi öffnet Hotspot „SeniorTV-Setup“, TV zeigt QR-Code + Anleitung, Konfiguration per Handy-Webseite.
-- **Fernwartung** (optional): Tailscale (ARMv6-Builds vorhanden) für SSH durch Angehörige. Standardmäßig aus.
-- **Updates**: nur Kanalliste automatisch (täglich, nachts). OS-Updates bewusst manuell/selten (A/B-Image später möglich).
-- **Read-only Root** (overlayfs) → robust gegen Stromausfall/Stecker ziehen. Persistente Daten (letzter Sender, WLAN) auf kleiner rw-Partition.
-- Hardware-Watchdog (`bcm2835_wdt`) + systemd-Restart.
+Alles, was Angehörige einstellen, geht übers Handy/PC im Browser. Am Gerät selbst gibt es keine Einstellungen; die Fernbedienung bleibt reine Senderwahl.
+
+### 5.1 Ersteinrichtung (Setup-Assistent)
+1. Pi startet ohne bekanntes WLAN → öffnet Hotspot **„SeniorTV-Einrichtung“** (NetworkManager-AP) mit Captive Portal.
+2. TV zeigt groß: QR-Code „mit WLAN verbinden“ + kurze Anleitung. Handy scannt → Einrichtungsseite öffnet sich automatisch.
+3. Assistent, 4 Schritte, je eine Seite:
+   1. **WLAN** wählen (Scan-Liste) + Passwort → Verbindung wird getestet, bevor der Hotspot schließt.
+   2. **Wohnort/Bundesland** → Regionalsender auf Platz 3, Senderliste vorsortiert.
+   3. **Fernbedienung anlernen** (optional): „Drücken Sie jetzt die Taste für *nächster Sender*“ … → Keymap gespeichert. Standardprofile greifen ohne Anlernen.
+   4. **Admin-Passwort** festlegen (für spätere Änderungen).
+4. Gerät wechselt ins Heim-WLAN, TV zeigt „Fertig“ + Adresse `http://seniortv.local` und spielt Sender 1.
+- Alternative für Technik-Affine: `seniortv.txt` auf der Boot-Partition (gleiche Felder) → überspringt den Assistenten.
+
+### 5.2 Einstellungen im Betrieb (`http://seniortv.local`, Login mit Admin-Passwort)
+| Bereich | Einstellungen |
+|---|---|
+| **Sender** | Reihenfolge per Drag & Drop, Sender aus-/einblenden, Startsender („zuletzt gesehen“ oder fest), Senderliste jetzt aktualisieren |
+| **Untertitel & Ton** | Untertitel an/aus (global + je Sender), Untertitelgröße, Audiodeskription/Originalton bevorzugen – jeweils *sofern im Stream vorhanden* (wird pro Sender angezeigt) |
+| **Anzeige** | Größe der Einblendungen (Sendername, Uhrzeit), Uhrzeit dauerhaft in der Ecke an/aus, Einblenddauer |
+| **Ton** | Grundlautstärke des Pi (damit TV-Lautstärke wie gewohnt passt), Lautstärkeanpassung je Sender (ausgleichen lauter/leiser Sender) |
+| **Fernbedienung** | erkannte Geräte anzeigen, Tasten neu anlernen, Direktwahl an/aus, Umschalt-Sperre (ms) |
+| **Fernseher (CEC)** | TV aus → Stream stoppen an/aus; Schlafmodus nach X Stunden ohne Tastendruck („Schauen Sie noch?“) |
+| **Netzwerk** | WLAN wechseln, Signalstärke, Bandbreitentest, Qualitätsstufe (Auto/540p/720p) |
+| **Wartung** | Fernwartung (Tailscale) an/aus, Neustart, Einstellungen sichern/wiederherstellen (JSON-Download), Werkseinstellungen |
+| **Status** | aktueller Sender, Stream-Qualität, Fehlerprotokoll der letzten 7 Tage (verständlich formuliert), Version |
+
+- Vorschau-Prinzip: Änderung wird sofort live am TV übernommen; „Rückgängig“ für 30 s.
+- Oberfläche: schlichtes HTML + wenig Vanilla-JS (keine Build-Kette, < 100 KB), mobil zuerst, große Bedienelemente, deutsch.
+
+### 5.3 Sicherheit
+- Webinterface nur im lokalen Netz, kein Cloud-Dienst, keine Portfreigabe.
+- Admin-Passwort (bcrypt) + Session-Cookie; Passwort vergessen → „Werkseinstellungen“ per Tastenkombination an der Fernbedienung (10 s gedrückt halten) oder Datei auf Boot-Partition.
+- Rate-Limit beim Login. HTTP im LAN (TLS optional mit selbstsigniertem Zertifikat).
+- Ohne Login sichtbar: nur „Gerät läuft“-Statusseite.
+
+### 5.4 Selbstheilung („nie mehr anfassen“)
+- **Config**: atomar schreiben, Schema-Version + Migration; ungültige Config → automatisch `config.last-good.json`.
+- **Senderliste**: täglich nachts signiert aktualisieren; Nutzer-Reihenfolge/ausgeblendete Sender bleiben erhalten (Zuordnung über stabile Sender-ID, nicht URL). Neue Sender landen ausgeblendet am Ende.
+- **WLAN weg**: TV zeigt „Keine Internetverbindung – Router prüfen“; nach 10 min ohne bekanntes WLAN zusätzlich Einrichtungs-Hotspot parallel.
+- **Read-only Root** (overlayfs) → robust gegen Stromausfall/Stecker ziehen. Nur `/data` beschreibbar.
+- Hardware-Watchdog (`bcm2835_wdt`) + systemd-Restart; nächtlicher Neustart optional.
+- **Updates**: Senderliste automatisch. OS/Controller-Updates später als A/B-Image mit automatischem Rollback; bis dahin manuell.
+- **Fernwartung** (optional, Standard aus): Tailscale (ARMv6-Builds vorhanden) → Webinterface und SSH für Angehörige von unterwegs.
 
 ---
 
@@ -118,14 +157,14 @@ Komponenten:
 
 ```
 senior-tv/
-├─ controller/          Go-Quellcode (input/evdev, keymap, cec, mpv-ipc, hls, osd, watchdog)
+├─ controller/          Go-Quellcode (input/evdev, keymap, cec, mpv-ipc, hls, osd, config, api, watchdog)
 ├─ channels/
 │  ├─ channels.json     Senderliste (Name, Nummer, URLs, Region)
 │  └─ check.go          CI-Prüfung: jede URL erreichbar, H.264, Variante ≤720p
 ├─ image/
 │  ├─ pi-gen-stage/     eigene pi-gen-Stage (Pakete, Services, read-only)
 │  └─ files/            mpv.conf, systemd-Units, NetworkManager-Config
-├─ setup-portal/        Mini-Webseite für Hotspot-Einrichtung
+├─ controller/web/      Webinterface (HTML/CSS/JS, per go:embed eingebettet)
 └─ .github/workflows/   Build Image + täglicher Kanal-Check
 ```
 
@@ -139,9 +178,10 @@ senior-tv/
 2. **Controller MVP**: Kanalliste, mpv-IPC, Tastatur-Eingabe, OSD, letzter Sender.
 3. **Eingabegeräte**: evdev-Hotplug, Keymaps für USB-FB, FLIRC und Gamepad; Test mit je einem Gerät. Optional CEC nur für TV an/aus.
 4. **Image-Build**: pi-gen-Stage, read-only, Watchdog, Autostart → flashbares Image.
-5. **Einrichtung**: Boot-Partitions-Datei, danach Hotspot-Portal.
-6. **Kanallisten-Pflege**: CI-Check, signierte Auto-Updates.
-7. **Praxistest** mit 1–2 Senioren über 2 Wochen, Bedienung nachjustieren.
+5. **Webinterface**: JSON-API + Einstellungsseiten (Sender, Untertitel, Anzeige, Ton), Live-Übernahme.
+6. **Setup-Assistent**: Hotspot + Captive Portal + QR-Code am TV, WLAN-Test, Fernbedienung anlernen.
+7. **Kanallisten-Pflege**: CI-Check, signierte Auto-Updates.
+8. **Praxistest** mit 1–2 Senioren über 2 Wochen, Bedienung nachjustieren.
 
 ---
 
@@ -155,4 +195,7 @@ senior-tv/
 | Nur ein USB-Port am Zero | OTG-Adapter; FLIRC/Dongle direkt, kein Hub nötig |
 | Geo-Blocking einzelner Sendungen | Ersatzbild „Sendung online nicht verfügbar“ statt Fehler |
 | Rechtliche Unschärfe der URLs | nur Direktabruf vom Sender-CDN, kein Weiterverteilen |
+| Untertitel nicht in jedem Live-Stream | pro Sender im Webinterface anzeigen, ob verfügbar |
+| Captive Portal auf manchen Handys zickig | Fallback-Adresse `http://10.42.0.1` am TV einblenden |
+| `seniortv.local` (mDNS) im Heimnetz nicht auflösbar | IP-Adresse zusätzlich am TV (Info-Taste lang) und im Router sichtbar |
 | waipu/Privatsender | bewusst ausgeschlossen (DRM + AGB) |
