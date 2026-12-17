@@ -54,6 +54,8 @@ if [ "$UNINSTALL" = 1 ]; then
 	rm -rf /usr/share/seniortv /etc/seniortv
 	rm -f /etc/polkit-1/rules.d/50-seniortv.rules /etc/NetworkManager/dnsmasq-shared.d/seniortv.conf
 	rm -f /etc/systemd/system.conf.d/seniortv-watchdog.conf
+	systemctl disable seniortv-wifi.service 2>/dev/null || true
+	rm -f /etc/systemd/system/seniortv-wifi.service
 	nmcli con delete SeniorTV-Einrichtung 2>/dev/null || true
 	systemctl enable getty@tty1.service 2>/dev/null || true
 	systemctl daemon-reload
@@ -84,7 +86,7 @@ log "Plattform: $PLATFORM ($ARCH)"
 log "Installiere Pakete"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
-PKGS="mpv v4l-utils network-manager dnsmasq-base avahi-daemon libnss-mdns fonts-dejavu-core ca-certificates curl alsa-utils dbus"
+PKGS="mpv v4l-utils iw rfkill network-manager dnsmasq-base avahi-daemon libnss-mdns fonts-dejavu-core ca-certificates curl alsa-utils dbus"
 apt-cache show polkitd >/dev/null 2>&1 && PKGS="$PKGS polkitd" || PKGS="$PKGS policykit-1"
 # shellcheck disable=SC2086
 apt-get install -y -q --no-install-recommends $PKGS
@@ -234,9 +236,29 @@ address1=10.42.0.1/24
 method=disabled
 EOF
 chmod 600 "$CON"
-# WLAN-Land setzen (sonst bleibt WLAN auf dem Pi gesperrt)
-if [ "$PLATFORM" = pi ] && command -v raspi-config >/dev/null; then
-	raspi-config nonint do_wifi_country DE || true
+# WLAN-Land setzen und WLAN entsperren (Raspberry Pi OS sperrt WLAN, bis ein Land gesetzt ist)
+if [ "$PLATFORM" = pi ]; then
+	if command -v raspi-config >/dev/null && ! in_chroot; then
+		raspi-config nonint do_wifi_country DE || true
+	fi
+	cat >/etc/systemd/system/seniortv-wifi.service <<'EOF2'
+[Unit]
+Description=Senior-TV: WLAN entsperren (Land DE)
+Before=NetworkManager.service
+After=systemd-rfkill.service
+
+[Service]
+Type=oneshot
+ExecStart=-/usr/sbin/rfkill unblock wifi
+ExecStart=-/usr/sbin/iw reg set DE
+
+[Install]
+WantedBy=multi-user.target
+EOF2
+	systemctl enable seniortv-wifi.service 2>/dev/null || true
+	# Ersteinrichtungs-Assistent von Raspberry Pi OS (Benutzer anlegen) würde den Bildschirm blockieren
+	systemctl disable userconfig.service 2>/dev/null || true
+	systemctl mask userconfig.service 2>/dev/null || true
 fi
 
 if [ "$KEEP_HOSTNAME" = 0 ]; then
@@ -255,6 +277,7 @@ if [ "$QUIET" = 1 ]; then
 	systemctl disable getty@tty1.service 2>/dev/null || true
 	systemctl mask getty@tty1.service 2>/dev/null || true
 	EXTRA="quiet loglevel=3 vt.global_cursor_default=0 consoleblank=0"
+	[ "$PLATFORM" = pi ] && EXTRA="$EXTRA cfg80211.ieee80211_regdom=DE"
 	if [ -f /boot/firmware/cmdline.txt ] || [ -f /boot/cmdline.txt ]; then
 		CMD=/boot/firmware/cmdline.txt; [ -f "$CMD" ] || CMD=/boot/cmdline.txt
 		for opt in $EXTRA; do grep -qw "${opt%%=*}" "$CMD" || sed -i "1s/\$/ $opt/" "$CMD"; done

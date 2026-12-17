@@ -6,6 +6,16 @@ Alle Einstellungen nehmen Angehörige einmalig über ein Webinterface vor.
 
 Plan und Hintergründe: [PLAN.md](PLAN.md)
 
+## Fertiges Raspberry-Pi-Image (empfohlen)
+
+1. `seniortv-pi.img.xz` laden. Es liegt in GitHub Actions als Artefakt **seniortv-raspberrypi** bzw. bei Releases.
+2. Mit dem **Raspberry Pi Imager** auf eine microSD-Karte schreiben: „Eigenes Image“ wählen.
+   - Optional im Imager unter „Einstellungen anpassen“ gleich das **WLAN** eintragen, dann entfällt das Einrichtungs-WLAN. Dort kann man auch SSH und einen Benutzer für die Fernwartung anlegen.
+3. Karte in den Pi stecken, HDMI und Fernbedienung anschließen, Strom an. Der erste Start dauert 1–2 Minuten, die Karte wird dabei vergrößert. Dann erscheint der QR-Code.
+
+Basis: Raspberry Pi OS Lite 32 Bit (Trixie). Läuft auf Pi Zero W, Zero 2 W, 3, 4 und 5.
+Selbst bauen: `make pi` (Linux, root, `qemu-user-static`).
+
 ## Installation auf Debian / Raspberry Pi OS
 
 Voraussetzung: frisches **Raspberry Pi OS Lite** (Bookworm/Trixie) oder **Debian 12/13** ohne Desktop, mit Internet.

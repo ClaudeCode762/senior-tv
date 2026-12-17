@@ -185,6 +185,7 @@ senior-tv/
 ├─ channels/channels.json  Senderliste (28 öffentlich-rechtliche Sender); Geräte laden nachts von main nach
 ├─ install.sh           macht aus Debian / Raspberry Pi OS ein Senior-TV (auch --uninstall)
 ├─ image/build-vm.sh    VirtualBox-Testimage (Debian 13 amd64, EFI) als .vdi
+├─ image/build-pi.sh    fertiges Raspberry-Pi-Image (Raspberry Pi OS Lite armhf + Senior-TV)
 └─ .github/workflows/   Tests, Programme für amd64/arm64/armv6, VM-Image, Kanal-Check
 ```
 

@@ -16,7 +16,7 @@ jobs:
         with:
           go-version-file: controller/go.mod
       - run: make test
-      - run: bash -n install.sh image/build-vm.sh
+      - run: for f in install.sh image/build-vm.sh image/build-pi.sh; do bash -n "$f"; done
       - run: make dist
       - uses: actions/upload-artifact@v4
         with:
@@ -51,6 +51,35 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" build/seniortv-vm.vdi.xz dist/* --generate-notes
+
+  pi-image:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: controller/go.mod
+      - name: Werkzeuge
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q qemu-user-static binfmt-support parted xz-utils e2fsprogs fdisk mtools
+          grep -q enabled /proc/sys/fs/binfmt_misc/qemu-arm
+      - run: make dist
+      - run: sudo ./image/build-pi.sh build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seniortv-raspberrypi
+          path: build/seniortv-pi.img.xz
+          compression-level: 0
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" build/seniortv-pi.img.xz --clobber || gh release create "$GITHUB_REF_NAME" build/seniortv-pi.img.xz --generate-notes
 
   channels-check:
     runs-on: ubuntu-24.04
