@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"net"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -281,8 +282,15 @@ func (app *App) showSetupQR(st NetStatus) {
 		return
 	}
 	ip := firstField(st.IPs)
-	url := "http://" + ip + "/"
 	if ip == "?" {
+		ip = outboundIP()
+	}
+	hostport := ip
+	if app.webPort != "" {
+		hostport = net.JoinHostPort(ip, app.webPort)
+	}
+	url := "http://" + hostport + "/"
+	if ip == "" || ip == "?" {
 		url = "http://" + app.hostname + ".local/"
 	}
 	app.tv.SetSetup(&SetupInfo{
@@ -297,4 +305,48 @@ func firstField(s string) string {
 		return f[0]
 	}
 	return "?"
+}
+
+// outboundIP finds the local address used for internet traffic without
+// sending anything (works where interface listing is not allowed, e.g. Android).
+func outboundIP() string {
+	c, err := net.Dial("udp4", "192.0.2.1:9")
+	if err != nil {
+		return "?"
+	}
+	defer c.Close()
+	if a, ok := c.LocalAddr().(*net.UDPAddr); ok && !a.IP.IsLoopback() {
+		return a.IP.String()
+	}
+	return "?"
+}
+
+// useDNS makes Go's resolver ask the given servers (Android has no /etc/resolv.conf).
+func useDNS(servers []string) {
+	var list []string
+	for _, s := range servers {
+		s = strings.TrimSpace(s)
+		if s == "" {
+			continue
+		}
+		if _, _, err := net.SplitHostPort(s); err != nil {
+			s = net.JoinHostPort(s, "53")
+		}
+		list = append(list, s)
+	}
+	list = append(list, "1.1.1.1:53", "8.8.8.8:53")
+	net.DefaultResolver = &net.Resolver{
+		PreferGo: true,
+		Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			var d net.Dialer
+			var err error
+			for _, s := range list {
+				var c net.Conn
+				if c, err = d.DialContext(ctx, network, s); err == nil {
+					return c, nil
+				}
+			}
+			return nil, err
+		},
+	}
 }

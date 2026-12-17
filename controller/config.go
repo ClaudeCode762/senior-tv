@@ -8,7 +8,7 @@ import (
 	"sync"
 )
 
-const configVersion = 3
+const configVersion = 4
 
 // Config is everything the relatives can change in the web interface.
 type Config struct {
@@ -112,6 +112,15 @@ func (c *Config) fillDefaults() {
 	if c.Version < 2 { // v2: HDMI-CEC
 		c.CECEnabled, c.CECStandby, c.CECKeys = true, true, true
 		defaultCECKeymap(c.Keymap)
+	}
+	if c.Version < 4 { // v4: Fire-TV-Fernbedienung
+		am := map[string]string{}
+		defaultAndroidKeymap(am)
+		for code, a := range am {
+			if _, ok := c.Keymap[code]; !ok {
+				c.Keymap[code] = a
+			}
+		}
 	}
 	if c.Version < 3 { // v3: Ein/Aus-Taste schaltet den Fernseher per CEC
 		for _, code := range powerKeyCodes {

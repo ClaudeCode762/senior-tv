@@ -30,6 +30,9 @@ type MPV struct {
 	fallback bool
 	// OnLog receives mpv's warning/error lines (shown under "Ereignisse").
 	OnLog func(string)
+	// AppListen: instead of starting mpv, wait for a player app (Fire TV) to
+	// connect on this TCP address. It speaks the same JSON protocol (subset).
+	AppListen string
 }
 
 func NewMPV(socket string, extraArgs []string) *MPV {
@@ -43,6 +46,10 @@ func NewMPV(socket string, extraArgs []string) *MPV {
 
 // Run starts mpv and restarts it whenever it exits. It never returns.
 func (m *MPV) Run(onStart func()) {
+	if m.AppListen != "" {
+		m.runApp(onStart)
+		return
+	}
 	for {
 		if err := m.startOnce(); err != nil {
 			log.Printf("mpv: %v", err)
@@ -127,6 +134,44 @@ func (m *MPV) startOnce() error {
 	m.mu.Unlock()
 	go m.readLoop(conn)
 	return nil
+}
+
+// runApp accepts the player app's connection (one at a time).
+func (m *MPV) runApp(onStart func()) {
+	for {
+		ln, err := net.Listen("tcp", m.AppListen)
+		if err != nil {
+			log.Printf("Player-Schnittstelle: %v", err)
+			time.Sleep(3 * time.Second)
+			continue
+		}
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				log.Printf("Player-Schnittstelle: %v", err)
+				break
+			}
+			log.Printf("Player-App verbunden")
+			m.mu.Lock()
+			if m.conn != nil {
+				m.conn.Close()
+			}
+			m.conn = conn
+			m.mu.Unlock()
+			go func(c net.Conn) {
+				onStart()
+			}(conn)
+			m.readLoop(conn)
+			log.Printf("Player-App getrennt")
+			m.mu.Lock()
+			if m.conn == conn {
+				m.conn = nil
+			}
+			m.mu.Unlock()
+			conn.Close()
+		}
+		ln.Close()
+	}
 }
 
 func (m *MPV) readLoop(conn net.Conn) {
@@ -249,13 +294,20 @@ func (m *MPV) Get(prop string) (any, error) {
 }
 
 // Overlay shows ASS text in a 1280x720 coordinate system. Empty text removes it.
-func (m *MPV) Overlay(id int, ass string) {
+// Overlay shows an OSD layer. mpv draws the ASS text; the player app draws
+// from the structured osd data instead (nil/empty ass hides the layer).
+func (m *MPV) Overlay(id int, ass string, osd map[string]any) {
 	if ass == "" {
-		_, _ = m.Command(map[string]any{"name": "osd-overlay", "id": id, "format": "none", "data": ""})
+		cmd := map[string]any{"name": "osd-overlay", "id": id, "format": "none", "data": ""}
+		_, _ = m.Command(cmd)
 		return
 	}
-	_, _ = m.Command(map[string]any{
+	cmd := map[string]any{
 		"name": "osd-overlay", "id": id, "format": "ass-events",
 		"data": ass, "res_x": 1280, "res_y": 720, "z": id,
-	})
+	}
+	if m.AppListen != "" && osd != nil {
+		cmd["osd"] = osd
+	}
+	_, _ = m.Command(cmd)
 }

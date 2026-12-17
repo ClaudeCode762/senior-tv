@@ -523,19 +523,24 @@ func (tv *TV) showBannerLocked() {
 	sub := time.Now().Format("15:04") + " Uhr"
 	ass := tv.bannerText(text) + "\n" + fmt.Sprintf(`{\an7\pos(54,%d)\fs%d\bord%d\shad0\1c&HDDDDDD&\3c&H000000&}%s`,
 		40+tv.fs(80), tv.fs(40), tv.fs(4), assEscape(sub))
-	tv.setBannerLocked(ass, time.Duration(tv.cfg.OSDSeconds)*time.Second)
+	tv.setBannerLocked(ass, tv.osd("banner", text, sub), time.Duration(tv.cfg.OSDSeconds)*time.Second)
 }
 
 func (tv *TV) flashLocked(text string) {
-	tv.setBannerLocked(tv.bannerText(text), 2*time.Second)
+	tv.setBannerLocked(tv.bannerText(text), tv.osd("banner", text, ""), 2*time.Second)
 }
 
-func (tv *TV) setBannerLocked(ass string, d time.Duration) {
-	tv.mpv.Overlay(ovBanner, ass)
+func (tv *TV) setBannerLocked(ass string, osd map[string]any, d time.Duration) {
+	tv.mpv.Overlay(ovBanner, ass, osd)
 	if tv.bannerTmr != nil {
 		tv.bannerTmr.Stop()
 	}
-	tv.bannerTmr = time.AfterFunc(d, func() { tv.mpv.Overlay(ovBanner, "") })
+	tv.bannerTmr = time.AfterFunc(d, func() { tv.mpv.Overlay(ovBanner, "", nil) })
+}
+
+// osd: structured overlay for the player app (Fire TV).
+func (tv *TV) osd(kind, title, sub string) map[string]any {
+	return map[string]any{"kind": kind, "title": title, "sub": sub, "extra": tv.extra, "scale": tv.cfg.OSDScale}
 }
 
 func (tv *TV) showStatusLocked(title, sub string) {
@@ -547,21 +552,22 @@ func (tv *TV) showStatusLocked(title, sub string) {
 	if tv.extra != "" {
 		ass += "\n" + fmt.Sprintf(`{\an2\pos(640,690)\fs%d\bord3\shad0\1c&HFFFFFF&\3c&H000000&}%s`, tv.fs(34), assEscape(tv.extra))
 	}
-	tv.mpv.Overlay(ovStatus, ass)
+	tv.mpv.Overlay(ovStatus, ass, tv.osd("status", title, sub))
 }
 
 func (tv *TV) clearStatusLocked() {
 	tv.status = ""
-	tv.mpv.Overlay(ovStatus, "")
+	tv.mpv.Overlay(ovStatus, "", nil)
 }
 
 func (tv *TV) updateClockLocked() {
 	if !tv.cfg.ShowClock {
-		tv.mpv.Overlay(ovClock, "")
+		tv.mpv.Overlay(ovClock, "", nil)
 		return
 	}
+	now := time.Now().Format("15:04")
 	tv.mpv.Overlay(ovClock, fmt.Sprintf(`{\an9\pos(1240,30)\fs%d\bord3\shad0\1c&HFFFFFF&\3c&H000000&}%s`,
-		tv.fs(44), time.Now().Format("15:04")))
+		tv.fs(44), now), tv.osd("clock", now, ""))
 }
 
 // SetSetup shows (or with nil hides) the first-setup screen with QR codes.
@@ -577,10 +583,16 @@ func (tv *TV) SetSetup(s *SetupInfo) {
 
 func (tv *TV) drawSetupLocked() {
 	if tv.setup == nil || (tv.cfg.SetupDone && !tv.setup.Always) {
-		tv.mpv.Overlay(ovSetup, "")
+		tv.mpv.Overlay(ovSetup, "", nil)
 		return
 	}
-	tv.mpv.Overlay(ovSetup, assSetup(tv.setup))
+	o := tv.osd("setup", tv.setup.Title, "")
+	qrs := []map[string]string{}
+	for _, q := range tv.setup.QRs {
+		qrs = append(qrs, map[string]string{"label": q.Label, "data": q.Data})
+	}
+	o["qrs"], o["lines"] = qrs, tv.setup.Lines
+	tv.mpv.Overlay(ovSetup, assSetup(tv.setup), o)
 }
 
 // SetExtra sets a permanent hint at the bottom of status screens (e.g. hotspot details).

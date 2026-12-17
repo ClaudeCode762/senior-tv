@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -391,5 +392,60 @@ master720p3200.m3u8
 	out, _ = reduceMaster(master, base, 720, "klare_sprache")
 	if !strings.Contains(out, "masteraudio2.m3u8") || strings.Contains(out, "masteraudio1") {
 		t.Fatalf("klare sprache:\n%s", out)
+	}
+}
+
+func TestAppPlayerProtocol(t *testing.T) {
+	m := NewMPV("", nil)
+	m.AppListen = "127.0.0.1:18556"
+	started := make(chan bool, 1)
+	go m.Run(func() { started <- true })
+	var c net.Conn
+	var err error
+	for i := 0; i < 50; i++ {
+		if c, err = net.Dial("tcp", m.AppListen); err == nil {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	<-started
+	// Fake-App: beantwortet jeden Befehl, merkt sich den letzten
+	got := make(chan map[string]any, 4)
+	go func() {
+		sc := bufio.NewScanner(c)
+		for sc.Scan() {
+			var msg map[string]any
+			_ = json.Unmarshal(sc.Bytes(), &msg)
+			got <- msg
+			b, _ := json.Marshal(map[string]any{"request_id": msg["request_id"], "error": "success", "data": 1.5})
+			c.Write(append(b, '\n'))
+		}
+	}()
+	if v, err := m.Get("time-pos"); err != nil || v != 1.5 {
+		t.Fatalf("get: %v %v", v, err)
+	}
+	<-got
+	m.Overlay(ovBanner, "x", map[string]any{"kind": "banner", "title": "1  Das Erste"})
+	msg := <-got
+	cmd, _ := msg["command"].(map[string]any)
+	osd, _ := cmd["osd"].(map[string]any)
+	if osd["title"] != "1  Das Erste" {
+		t.Fatalf("overlay: %v", msg)
+	}
+	c.Write([]byte(`{"event":"key","code":"a19","action":"down"}` + "\n"))
+	select {
+	case ev := <-m.Events:
+		if ev["code"] != "a19" {
+			t.Fatalf("event %v", ev)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("no key event")
+	}
+	if km := defaultKeymap(); km["a19"] != "next" || km["a7"] != "0" || km["a23"] != "info" {
+		t.Fatal("android keymap")
 	}
 }

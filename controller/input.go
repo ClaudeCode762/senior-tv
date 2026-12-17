@@ -70,6 +70,7 @@ func defaultKeymap() map[string]string {
 	for _, c := range powerKeyCodes {
 		k[c] = "power"
 	}
+	defaultAndroidKeymap(k)
 	k["hat_left"], k["hat_right"] = "vol_down", "vol_up"
 	defaultCECKeymap(k)
 	return k
@@ -209,4 +210,22 @@ func listInputDevices() []string {
 		out = append(out, n)
 	}
 	return out
+}
+
+// defaultAndroidKeymap: Android key codes ("a<code>") sent by the Fire TV app.
+func defaultAndroidKeymap(k map[string]string) {
+	set := func(a string, codes ...int) {
+		for _, c := range codes {
+			k["a"+strconv.Itoa(c)] = a
+		}
+	}
+	set("next", 19, 166, 92)     // DPAD_UP, CHANNEL_UP, PAGE_UP
+	set("prev", 20, 167, 93)     // DPAD_DOWN, CHANNEL_DOWN, PAGE_DOWN
+	set("vol_down", 21)          // DPAD_LEFT (Lautstärke regelt sonst der Fernseher)
+	set("vol_up", 22)            // DPAD_RIGHT
+	set("info", 23, 66, 160, 85) // DPAD_CENTER, ENTER, NUMPAD_ENTER, PLAY_PAUSE
+	set("back", 4, 111, 89, 229) // BACK, ESCAPE, REWIND, LAST_CHANNEL
+	for d := 0; d <= 9; d++ {
+		set(strconv.Itoa(d), 7+d) // KEYCODE_0..9
+	}
 }

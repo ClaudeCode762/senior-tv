@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -29,6 +30,7 @@ type App struct {
 	shipped  string
 	exit     func(int)
 	bt       *Bluetooth
+	webPort  string // Port des Webinterface, falls nicht 80 (Fire TV: 8080)
 
 	hotspotMu     sync.Mutex
 	manualHotspot time.Time // Einrichtungs-WLAN von Hand geöffnet (schließt nach 15 min)
@@ -42,12 +44,17 @@ func main() {
 	socket := flag.String("socket", "/run/seniortv/mpv.sock", "mpv-IPC-Socket")
 	satipProxy := flag.String("satip-proxy", "127.0.0.1:8554", "lokale Adresse für SAT>IP-Streams an mpv")
 	showVersion := flag.Bool("version", false, "Version ausgeben")
+	appPlayer := flag.String("app-player", "", "Player-App statt mpv: TCP-Adresse, auf der die App sich verbindet (Fire TV), z. B. 127.0.0.1:8556")
+	dnsServers := flag.String("dns", "", "DNS-Server, kommagetrennt (Android hat kein /etc/resolv.conf)")
 	flag.Parse()
 	if *showVersion {
 		fmt.Println(version)
 		return
 	}
 	log.SetFlags(0)
+	if *dnsServers != "" {
+		useDNS(strings.Split(*dnsServers, ","))
+	}
 
 	app := &App{store: &Store{dir: *dataDir}, log: &EventLog{}, dataDir: *dataDir, shipped: *channels, exit: os.Exit}
 	app.hostname, _ = os.Hostname()
@@ -66,7 +73,11 @@ func main() {
 		_ = app.store.SaveConfig(cfg)
 	}
 
+	if _, port, err := net.SplitHostPort(*listen); err == nil && port != "80" {
+		app.webPort = port
+	}
 	app.mpv = NewMPV(*socket, readMPVArgs(*mpvConf))
+	app.mpv.AppListen = *appPlayer
 	app.mpv.OnLog = func(l string) { app.log.Add(l) }
 	app.tv = NewTV(app.mpv, app.store, cfg, base, app.log)
 	app.tv.proxy = &StreamProxy{Addr: *satipProxy}
@@ -80,6 +91,12 @@ func main() {
 	go app.mpv.Run(app.tv.OnMPVStart)
 	go func() {
 		for ev := range app.mpv.Events {
+			if ev["event"] == "key" { // Taste von der Player-App (Fire-TV-Fernbedienung)
+				code, _ := ev["code"].(string)
+				action, _ := ev["action"].(string)
+				app.tv.HandleKey(KeyEvent{Code: code, Repeat: action == "repeat", Release: action == "up"})
+				continue
+			}
 			app.tv.HandleMPVEvent(ev)
 		}
 	}()
