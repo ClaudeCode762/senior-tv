@@ -1,6 +1,6 @@
 # Senior-TV – Plan
 
-Ziel: Raspberry Pi Zero W am Fernseher, der nach dem Einschalten sofort ein Programm zeigt. Einrichtung und Einstellungen einmalig über ein Webinterface, danach Bedienung nur mit einfacher USB-Fernbedienung, FLIRC-USB-Adapter (beliebige IR-Fernbedienung) oder USB-Gamecontroller: Programm hoch/runter, Zifferntasten, mehr nicht. Kein Menü, kein Desktop, keine Updates-Dialoge.
+Ziel: Raspberry Pi Zero (2) W am Fernseher, der nach dem Einschalten sofort ein Programm zeigt. Quellen: Internet-Streams der Öffentlich-rechtlichen und optional ein SAT>IP-Receiver (dann auch Privatsender in SD). Einrichtung und Einstellungen einmalig über ein Webinterface, danach Bedienung nur mit einfacher USB-Fernbedienung, FLIRC-USB-Adapter (beliebige IR-Fernbedienung) oder USB-Gamecontroller: Programm hoch/runter, Zifferntasten, mehr nicht. Kein Menü, kein Desktop, keine Updates-Dialoge.
 
 ---
 
@@ -14,8 +14,9 @@ Ziel: Raspberry Pi Zero W am Fernseher, der nach dem Einschalten sofort ein Prog
 | USB | 1× Micro-USB OTG | USB-Fernbedienung/FLIRC/Gamepad über OTG-Adapter (ggf. Mini-Hub) |
 | HDMI-CEC | ja (`/dev/cec0` mit `vc4-kms-v3d`) | nur für TV an/aus-Erkennung (optional) |
 | Architektur | ARMv6 | **kein Widevine-DRM möglich** (siehe waipu) |
+| MPEG-2-Decoder | HW nur mit Lizenzschlüssel (Pi 0–3), sonst Software | SD-Privatsender per SAT>IP: Zero W grenzwertig, **Zero 2 W problemlos** |
 
-Empfehlung: Software für Zero W bauen, aber **Pi Zero 2 W** (gleiche Bauform, gleicher Preis-Bereich, ARMv7/64-bit, 4 Kerne) als Zielhardware bevorzugen → deutlich mehr Reserve, gleiche Images (armhf) laufen dort ebenfalls.
+Empfehlung: Software für Zero W bauen, aber **Pi Zero 2 W** (gleiche Bauform, gleicher Preis-Bereich, ARMv7/64-bit, 4 Kerne) als Zielhardware bevorzugen → deutlich mehr Reserve, gleiche Images (armhf) laufen dort ebenfalls. Mit SAT>IP (MPEG-2-SD + Deinterlacing, 8–15 Mbit/s HD-Transportstrom über WLAN) wird der Zero 2 W praktisch Pflicht.
 
 ---
 
@@ -34,11 +35,31 @@ Empfehlung: Software für Zero W bauen, aber **Pi Zero 2 W** (gleiche Bauform, g
 - **Keine offizielle/öffentliche API.** Das Kodi-Addon [pvr.waipu](https://kodi.wiki/view/Add-on:Waipu.tv_PVR_Client) ist inoffiziell (nicht von Exaring AG) und nutzt eine nachgebaute Schnittstelle.
 - Private Sender bei waipu sind **Widevine-DRM**-geschützt; das Addon braucht `inputstream.adaptive` + `inputstreamhelper`, der das Widevine-CDM aus ChromeOS-Images lädt ([Kodi-Forum](https://forum.kodi.tv/showthread.php?tid=332491)). Dieses CDM gibt es nur für ARMv7/ARM64, **nicht für ARMv6 (Zero W)**.
 - Zusätzlich: Nutzung einer inoffiziellen Schnittstelle verstößt sehr wahrscheinlich gegen die waipu-AGB; Sperre des Kontos möglich.
-- **Entscheidung: RTL/ProSieben auf dem Zero W weglassen.**
+- **Entscheidung: waipu nicht anbinden.** RTL/ProSieben & Co. kommen stattdessen über SAT>IP (2.3), falls ein Receiver vorhanden ist; sonst weglassen.
 - Optionen für später:
   - a) Pi Zero 2 W + Kodi + pvr.waipu: technisch machbar, aber Kodi-UI ist zu komplex, AGB-Risiko, kein Teil dieses Projekts.
   - b) Wer Privatsender braucht: offizielles waipu-Gerät (z. B. Fire-TV-Stick mit waipu-App) zusätzlich; Senior-TV schaltet per CEC nicht dazwischen.
 - Gleiches gilt für Joyn, Zattoo, RTL+: alle DRM-geschützt.
+
+### 2.3 SAT>IP-Receiver (optional, bevorzugte Quelle wenn vorhanden)
+Ein SAT>IP-Server im Heimnetz setzt Satellitenempfang (Astra 19,2° Ost) in Netzwerkstreams um. Vorteile gegenüber Internet-Streams:
+- **Privatsender legal und ohne Abo**: RTL, Sat.1, ProSieben, VOX, kabel eins, RTLZWEI, n-tv, Welt, … sind auf Astra **in SD unverschlüsselt** (derzeit, vor Umsetzung prüfen). HD-Privatsender (HD+) sind verschlüsselt → nicht nutzbar.
+- **Öffentlich-rechtliche in HD** (ARD/ZDF/Dritte: H.264 720p50, progressiv) → HW-Decoder, kein Deinterlacing.
+- Kein Geo-Blocking, keine wechselnden URLs, unabhängig von der Internetleitung, kurze Verzögerung.
+- Untertitel: Videotext-Untertitel (Seite 150/777) und DVB-Untertitel im Transportstrom → mpv/ffmpeg (libzvbi).
+
+Technik:
+- **Erkennung**: SSDP/UPnP (`urn:ses-com:device:SatIPServer:1`) → Receiver wird im Webinterface automatisch gefunden, Tuneranzahl aus der Gerätebeschreibung.
+- **Abruf**: RTSP (`rtsp://<ip>/?src=1&freq=…&pol=…&msys=dvbs2&sr=…&pids=…`). Der Controller macht RTSP SETUP/PLAY selbst (inkl. Keep-Alive) und reicht den MPEG-TS an mpv weiter → unabhängig von ffmpeg-SAT>IP-Eigenheiten. Falls der Receiver HTTP-Streaming anbietet (z. B. minisatip, Digital Devices), wird HTTP bevorzugt.
+- **Senderliste**: mitgelieferte Astra-Transponder-/PID-Tabelle in `channels.json` (Sender-ID wie bei IP-Streams) + optional Sendersuchlauf/M3U-Import vom Receiver.
+- **Bandbreite**: SD ~3–5 Mbit/s, HD ~8–15 Mbit/s über WLAN → Signalqualität im Setup testen; nur benötigte PIDs anfordern.
+
+**Quellenwahl pro Sender** (automatisch, im Webinterface änderbar):
+1. SAT>IP, wenn Receiver erreichbar und Tuner frei,
+2. sonst Internet-Stream (nur Öffentlich-rechtliche),
+3. sonst „Kein Empfang“-Bildschirm. Privatsender ohne erreichbaren Receiver werden übersprungen.
+
+Benötigte Info: **Modell des SAT>IP-Receivers** (Tuneranzahl, HTTP-Unterstützung, M3U-Export).
 
 ---
 
@@ -50,6 +71,7 @@ Empfehlung: Software für Zero W bauen, aber **Pi Zero 2 W** (gleiche Bauform, g
 │  seniortv-controller (Go, statisches Binary, GOARM=6)                    │
 │   ├─ Kanalliste laden (channels.json)                                    │
 │   ├─ Master-Playlist auflösen → Variante ≤720p / ≤4 Mbit wählen          │
+│   ├─ SAT>IP: SSDP-Erkennung, RTSP-Session, TS → mpv; Quellen-Fallback    │
 │   ├─ Eingaben: evdev (USB-FB, FLIRC, Gamepad); CEC nur TV an/aus        │
 │   ├─ steuert mpv über JSON-IPC-Socket                                    │
 │   ├─ Watchdog: Stream hängt → Neustart, Fallback-URL                     │
@@ -124,11 +146,12 @@ Alles, was Angehörige einstellen, geht übers Handy/PC im Browser. Am Gerät se
 | Bereich | Einstellungen |
 |---|---|
 | **Sender** | Reihenfolge per Drag & Drop, Sender aus-/einblenden, Startsender („zuletzt gesehen“ oder fest), Senderliste jetzt aktualisieren |
-| **Untertitel & Ton** | Untertitel an/aus (global + je Sender), Untertitelgröße, Audiodeskription/Originalton bevorzugen – jeweils *sofern im Stream vorhanden* (wird pro Sender angezeigt) |
+| **Untertitel & Ton** | Untertitel an/aus (global + je Sender; bei SAT>IP Videotext-/DVB-Untertitel), Untertitelgröße, Audiodeskription/Originalton bevorzugen – jeweils *sofern im Stream vorhanden* (wird pro Sender angezeigt) |
 | **Anzeige** | Größe der Einblendungen (Sendername, Uhrzeit), Uhrzeit dauerhaft in der Ecke an/aus, Einblenddauer |
 | **Ton** | Grundlautstärke des Pi (damit TV-Lautstärke wie gewohnt passt), Lautstärkeanpassung je Sender (ausgleichen lauter/leiser Sender) |
 | **Fernbedienung** | erkannte Geräte anzeigen, Tasten neu anlernen, Direktwahl an/aus, Umschalt-Sperre (ms) |
 | **Fernseher (CEC)** | TV aus → Stream stoppen an/aus; Schlafmodus nach X Stunden ohne Tastendruck („Schauen Sie noch?“) |
+| **SAT>IP** | Receiver automatisch finden/manuell eintragen, Tuner-Status, Sendersuchlauf/M3U-Import, Quelle je Sender (SAT/Internet/Auto), Empfangsqualität |
 | **Netzwerk** | WLAN wechseln, Signalstärke, Bandbreitentest, Qualitätsstufe (Auto/540p/720p) |
 | **Wartung** | Fernwartung (Tailscale) an/aus, Neustart, Einstellungen sichern/wiederherstellen (JSON-Download), Werkseinstellungen |
 | **Status** | aktueller Sender, Stream-Qualität, Fehlerprotokoll der letzten 7 Tage (verständlich formuliert), Version |
@@ -174,14 +197,15 @@ senior-tv/
 
 ## 7. Meilensteine
 
-1. **Machbarkeit auf echter Hardware** (Zero W): mpv + HW-Decode + 720p-HLS von Das Erste/ZDF, CPU-Last und Umschaltzeit messen. *Entscheidet über Zero W vs. Zero 2 W.*
+1. **Machbarkeit auf echter Hardware** (Zero W): mpv + HW-Decode + 720p-HLS von Das Erste/ZDF, CPU-Last und Umschaltzeit messen; zusätzlich SAT>IP-Stream (HD H.264 + SD MPEG-2) per mpv. *Entscheidet über Zero W vs. Zero 2 W.*
 2. **Controller MVP**: Kanalliste, mpv-IPC, Tastatur-Eingabe, OSD, letzter Sender.
 3. **Eingabegeräte**: evdev-Hotplug, Keymaps für USB-FB, FLIRC und Gamepad; Test mit je einem Gerät. Optional CEC nur für TV an/aus.
 4. **Image-Build**: pi-gen-Stage, read-only, Watchdog, Autostart → flashbares Image.
 5. **Webinterface**: JSON-API + Einstellungsseiten (Sender, Untertitel, Anzeige, Ton), Live-Übernahme.
-6. **Setup-Assistent**: Hotspot + Captive Portal + QR-Code am TV, WLAN-Test, Fernbedienung anlernen.
-7. **Kanallisten-Pflege**: CI-Check, signierte Auto-Updates.
-8. **Praxistest** mit 1–2 Senioren über 2 Wochen, Bedienung nachjustieren.
+6. **SAT>IP**: SSDP-Erkennung, RTSP-Client, Transponder-Tabelle, Quellen-Fallback, Videotext-Untertitel; MPEG-2-SD-Last auf Zero W/Zero 2 W messen.
+7. **Setup-Assistent**: Hotspot + Captive Portal + QR-Code am TV, WLAN-Test, Fernbedienung anlernen.
+8. **Kanallisten-Pflege**: CI-Check, signierte Auto-Updates.
+9. **Praxistest** mit 1–2 Senioren über 2 Wochen, Bedienung nachjustieren.
 
 ---
 
@@ -194,6 +218,10 @@ senior-tv/
 | USB-FB sendet unerwartete Keycodes | konfigurierbare Keymap, Lernmodus beim Einrichten |
 | Nur ein USB-Port am Zero | OTG-Adapter; FLIRC/Dongle direkt, kein Hub nötig |
 | Geo-Blocking einzelner Sendungen | Ersatzbild „Sendung online nicht verfügbar“ statt Fehler |
+| MPEG-2-SD (Privatsender) zu schwer für Zero W | Zero 2 W; ggf. MPEG-2-Lizenzschlüssel (Pi 0–3) falls noch erhältlich |
+| HD-Transportstrom über 2,4-GHz-WLAN zu groß | nur nötige PIDs, Empfang im Setup testen; sonst USB-LAN-Adapter |
+| SAT>IP-Tuner belegt (anderer Nutzer) | automatisch auf Internet-Stream ausweichen |
+| Privatsender schalten SD-Ausstrahlung ab | dann entfallen sie wieder; ÖR bleiben über SAT/Internet |
 | Rechtliche Unschärfe der URLs | nur Direktabruf vom Sender-CDN, kein Weiterverteilen |
 | Untertitel nicht in jedem Live-Stream | pro Sender im Webinterface anzeigen, ob verfügbar |
 | Captive Portal auf manchen Handys zickig | Fallback-Adresse `http://10.42.0.1` am TV einblenden |
