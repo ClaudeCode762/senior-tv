@@ -1,0 +1,158 @@
+# Senior-TV – Plan
+
+Ziel: Raspberry Pi Zero W am Fernseher, der nach dem Einschalten sofort ein Programm zeigt. Bedienung mit einfacher USB-Fernbedienung, FLIRC-USB-Adapter (beliebige IR-Fernbedienung) oder USB-Gamecontroller: Programm hoch/runter, Zifferntasten, mehr nicht. Kein Menü, kein Desktop, keine Updates-Dialoge.
+
+---
+
+## 1. Rahmenbedingungen Hardware
+
+| Punkt | Pi Zero W | Konsequenz |
+|---|---|---|
+| CPU | 1× ARMv6 @ 1 GHz, 512 MB RAM | kein Browser, kein Kodi, keine Desktop-UI |
+| Video-HW-Decoder | H.264 bis 1080p (über V4L2-M2M) | nur H.264-Streams, **auf 720p begrenzen** (TLS + HLS-Demux kosten CPU) |
+| WLAN | 2,4 GHz, 802.11n | ca. 3–5 Mbit/s je Stream nötig, reicht |
+| USB | 1× Micro-USB OTG | USB-Fernbedienung/FLIRC/Gamepad über OTG-Adapter (ggf. Mini-Hub) |
+| HDMI-CEC | ja (`/dev/cec0` mit `vc4-kms-v3d`) | nur für TV an/aus-Erkennung (optional) |
+| Architektur | ARMv6 | **kein Widevine-DRM möglich** (siehe waipu) |
+
+Empfehlung: Software für Zero W bauen, aber **Pi Zero 2 W** (gleiche Bauform, gleicher Preis-Bereich, ARMv7/64-bit, 4 Kerne) als Zielhardware bevorzugen → deutlich mehr Reserve, gleiche Images (armhf) laufen dort ebenfalls.
+
+---
+
+## 2. Senderquellen
+
+### 2.1 Öffentlich-rechtliche (Phase 1)
+- Sender: Das Erste, ZDF, 3sat, arte, phoenix, tagesschau24, ONE, ZDFneo, ZDFinfo, KiKA, ARD alpha, BR, HR, MDR, NDR, rbb, SR, SWR, WDR, (optional DW).
+- Quelle der URLs: die offiziellen HLS-Livestreams der Sender (ARD-/ZDF-CDNs, die auch die Mediatheken nutzen). Gepflegte Sammlung: [jnk22/kodinerds-iptv](https://github.com/jnk22/kodinerds-iptv) (`iptv/kodi/kodi.m3u`), laut [heise](https://www.heise.de/tipps-tricks/Kodi-IPTV-einrichten-4676549.html) frei empfangbare Sender.
+- Rechtlich:
+  - Streams sind frei und ohne Anmeldung für Deutschland abrufbar (finanziert über Rundfunkbeitrag). Privates Anschauen über einen eigenen Player ist unproblematisch und gängige Praxis.
+  - Es gibt **keine ausdrückliche Lizenz** für die Drittnutzung der URLs. Deshalb: nur direkter Abruf vom Original-CDN, **kein Re-Streaming, kein Proxy, kein Hosting**, keine Logos in hoher Qualität mitliefern (eigene schlichte Sendernamen/-nummern).
+  - Manche Inhalte (Sport, Spielfilme) sind geo-geblockt → Gerät muss in DE stehen; ggf. Ersatzbild statt Schwarzbild.
+- URLs ändern sich gelegentlich → `channels.json` versioniert im Repo, Gerät holt sich täglich die aktuelle Liste (signiert, s. 6.), mit Fallback-URL pro Sender.
+
+### 2.2 waipu.tv (RTL, ProSieben, …) – Ergebnis der Prüfung
+- **Keine offizielle/öffentliche API.** Das Kodi-Addon [pvr.waipu](https://kodi.wiki/view/Add-on:Waipu.tv_PVR_Client) ist inoffiziell (nicht von Exaring AG) und nutzt eine nachgebaute Schnittstelle.
+- Private Sender bei waipu sind **Widevine-DRM**-geschützt; das Addon braucht `inputstream.adaptive` + `inputstreamhelper`, der das Widevine-CDM aus ChromeOS-Images lädt ([Kodi-Forum](https://forum.kodi.tv/showthread.php?tid=332491)). Dieses CDM gibt es nur für ARMv7/ARM64, **nicht für ARMv6 (Zero W)**.
+- Zusätzlich: Nutzung einer inoffiziellen Schnittstelle verstößt sehr wahrscheinlich gegen die waipu-AGB; Sperre des Kontos möglich.
+- **Entscheidung: RTL/ProSieben auf dem Zero W weglassen.**
+- Optionen für später:
+  - a) Pi Zero 2 W + Kodi + pvr.waipu: technisch machbar, aber Kodi-UI ist zu komplex, AGB-Risiko, kein Teil dieses Projekts.
+  - b) Wer Privatsender braucht: offizielles waipu-Gerät (z. B. Fire-TV-Stick mit waipu-App) zusätzlich; Senior-TV schaltet per CEC nicht dazwischen.
+- Gleiches gilt für Joyn, Zattoo, RTL+: alle DRM-geschützt.
+
+---
+
+## 3. Architektur
+
+```
+┌────────────── Raspberry Pi OS Lite (armhf), read-only root ──────────────┐
+│                                                                          │
+│  seniortv-controller (Go, statisches Binary, GOARM=6)                    │
+│   ├─ Kanalliste laden (channels.json)                                    │
+│   ├─ Master-Playlist auflösen → Variante ≤720p / ≤4 Mbit wählen          │
+│   ├─ Eingaben: evdev (USB-FB, FLIRC, Gamepad); CEC nur TV an/aus        │
+│   ├─ steuert mpv über JSON-IPC-Socket                                    │
+│   ├─ Watchdog: Stream hängt → Neustart, Fallback-URL                     │
+│   └─ OSD-Texte (Sendername, "Kein Empfang", Uhrzeit)                     │
+│                                                                          │
+│  mpv  --vo=gpu --gpu-context=drm --hwdec=v4l2m2m-copy (kein X/Wayland)   │
+│                                                                          │
+│  systemd: seniortv.service, Hardware-Watchdog, NetworkManager            │
+└──────────────────────────────────────────────────────────────────────────┘
+```
+
+Komponenten:
+- **OS-Basis**: Raspberry Pi OS Lite 32-bit (unterstützt Zero W weiterhin), gebaut mit `pi-gen` + eigener Stage → reproduzierbares `.img`.
+- **Player**: `mpv` direkt auf DRM/KMS, Hardware-Decoding V4L2-M2M. Fallback-Profil `--hwdec=no` + 540p falls HW-Decode zickt (früh auf echter Hardware testen!).
+- **Controller**: Go (ARMv6-tauglich, ~10 MB RAM, startet schnell). Alternative Python verworfen: langsamer Start, mehr RAM.
+- **Variantenwahl im Controller**: Master-`.m3u8` selbst parsen und direkt die passende Variante an mpv geben → unabhängig von mpv-Optionen, CPU-Last planbar.
+
+---
+
+## 4. Bedienkonzept (Senioren)
+
+### 4.1 Eingabegeräte (alle über Linux `evdev`, keine Treiber nötig)
+| Gerät | Meldet sich als | Hinweise |
+|---|---|---|
+| Einfache USB-Fernbedienung (2,4-GHz-Funk-Dongle, z. B. Seniorenmodelle mit großen Tasten) | HID-Tastatur/Consumer-Control (`KEY_UP`, `KEY_CHANNELUP`, `KEY_1` …) | Funk → keine Sichtlinie nötig; Modelle **ohne** Maus-/Airmouse-Funktion wählen |
+| FLIRC USB | HID-Tastatur | einmalig am PC mit FLIRC-Software auf beliebige IR-Fernbedienung (z. B. alte TV-FB oder Senioren-Universal-FB) anlernen; Mapping liegt im Stick → Pi sieht nur Tasten |
+| USB-Gamecontroller | Joystick/Gamepad (`BTN_SOUTH`, `ABS_HAT0X/Y` …) | Steuerkreuz = Sender, A = Info, B = Zurück; keine Ziffern → nur Hoch/Runter-Bedienung |
+
+- Controller öffnet **alle** passenden `/dev/input/event*` (Hotplug via udev/inotify), Gerät jederzeit tauschbar.
+- Keymap in `keymap.toml` (Linux-Keycode → Aktion), Standardprofile für Tastatur-HID und Gamepad mitgeliefert.
+- Fremde Eingaben (z. B. Maus-Bewegung einer Airmouse) werden ignoriert.
+- Dauerdruck (Key-Repeat) beim Senderwechsel gedrosselt: max. 1 Wechsel/400 ms, damit niemand versehentlich durch 20 Sender rauscht.
+
+### 4.2 Tastenbelegung
+| Aktion | Fernbedienung / FLIRC | Gamepad |
+|---|---|---|
+| nächster/vorheriger Sender | CH+/CH−, ▲/▼ | Steuerkreuz ▲/▼ |
+| Direktwahl | 0–9 (nach 1,5 s Pause) | – |
+| Sendername + Uhrzeit groß (5 s) | OK / Info | A |
+| letzter Sender | Zurück | B |
+| Lautstärke | am TV (Pi-Pegel fest) oder VOL+/− falls vorhanden | Steuerkreuz ◀/▶ (optional) |
+| alles andere | ignoriert | ignoriert |
+
+### 4.3 Verhalten
+- Pi startet → **zuletzt gesehener Sender** (Standard: Das Erste). Kein Startbildschirm.
+- Optional CEC: TV aus → Stream stoppen (spart Datenvolumen), TV an → sofort weiter. Ohne CEC läuft der Stream einfach durch.
+- Senderwechsel: Vollbild-Einblendung „3 – ZDF“ in großer Schrift, hoher Kontrast, schwarzer Hintergrund bis Bild da ist.
+- Fehler: nie technische Meldungen. Nur „Kein Empfang – bitte kurz warten“ und automatische Wiederholung; nach 3 Fehlversuchen nächste Fallback-URL.
+- Senderreihenfolge fest wie gewohnt: 1 Das Erste, 2 ZDF, 3 Regional (einstellbar), dann Rest.
+
+---
+
+## 5. Einrichtung & Wartung (für Angehörige)
+
+- **WLAN-Einrichtung**:
+  - Variante A: Datei `seniortv.txt` auf der Boot-Partition (SSID, Passwort, Regionalsender) → beim Boot übernommen und gelöscht.
+  - Variante B: kein WLAN bekannt → Pi öffnet Hotspot „SeniorTV-Setup“, TV zeigt QR-Code + Anleitung, Konfiguration per Handy-Webseite.
+- **Fernwartung** (optional): Tailscale (ARMv6-Builds vorhanden) für SSH durch Angehörige. Standardmäßig aus.
+- **Updates**: nur Kanalliste automatisch (täglich, nachts). OS-Updates bewusst manuell/selten (A/B-Image später möglich).
+- **Read-only Root** (overlayfs) → robust gegen Stromausfall/Stecker ziehen. Persistente Daten (letzter Sender, WLAN) auf kleiner rw-Partition.
+- Hardware-Watchdog (`bcm2835_wdt`) + systemd-Restart.
+
+---
+
+## 6. Repo-Struktur
+
+```
+senior-tv/
+├─ controller/          Go-Quellcode (input/evdev, keymap, cec, mpv-ipc, hls, osd, watchdog)
+├─ channels/
+│  ├─ channels.json     Senderliste (Name, Nummer, URLs, Region)
+│  └─ check.go          CI-Prüfung: jede URL erreichbar, H.264, Variante ≤720p
+├─ image/
+│  ├─ pi-gen-stage/     eigene pi-gen-Stage (Pakete, Services, read-only)
+│  └─ files/            mpv.conf, systemd-Units, NetworkManager-Config
+├─ setup-portal/        Mini-Webseite für Hotspot-Einrichtung
+└─ .github/workflows/   Build Image + täglicher Kanal-Check
+```
+
+- `channels.json` wird von CI täglich gegen die Streams geprüft; defekte URLs → Issue. Gerät lädt die Liste nur, wenn sie signiert ist (minisign), sonst behält es die alte.
+
+---
+
+## 7. Meilensteine
+
+1. **Machbarkeit auf echter Hardware** (Zero W): mpv + HW-Decode + 720p-HLS von Das Erste/ZDF, CPU-Last und Umschaltzeit messen. *Entscheidet über Zero W vs. Zero 2 W.*
+2. **Controller MVP**: Kanalliste, mpv-IPC, Tastatur-Eingabe, OSD, letzter Sender.
+3. **Eingabegeräte**: evdev-Hotplug, Keymaps für USB-FB, FLIRC und Gamepad; Test mit je einem Gerät. Optional CEC nur für TV an/aus.
+4. **Image-Build**: pi-gen-Stage, read-only, Watchdog, Autostart → flashbares Image.
+5. **Einrichtung**: Boot-Partitions-Datei, danach Hotspot-Portal.
+6. **Kanallisten-Pflege**: CI-Check, signierte Auto-Updates.
+7. **Praxistest** mit 1–2 Senioren über 2 Wochen, Bedienung nachjustieren.
+
+---
+
+## 8. Risiken
+
+| Risiko | Gegenmaßnahme |
+|---|---|
+| Zero W zu schwach für HLS über TLS | Meilenstein 1 zuerst; sonst Zero 2 W |
+| Stream-URLs ändern sich | CI-Check + Fallback-URLs + Auto-Update |
+| USB-FB sendet unerwartete Keycodes | konfigurierbare Keymap, Lernmodus beim Einrichten |
+| Nur ein USB-Port am Zero | OTG-Adapter; FLIRC/Dongle direkt, kein Hub nötig |
+| Geo-Blocking einzelner Sendungen | Ersatzbild „Sendung online nicht verfügbar“ statt Fehler |
+| Rechtliche Unschärfe der URLs | nur Direktabruf vom Sender-CDN, kein Weiterverteilen |
+| waipu/Privatsender | bewusst ausgeschlossen (DRM + AGB) |
