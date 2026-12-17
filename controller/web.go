@@ -173,7 +173,7 @@ func (app *App) apiConfig(w http.ResponseWriter, r *http.Request) {
 		"sub_scale": true, "audio_pref": true, "osd_scale": true, "osd_seconds": true, "show_clock": true,
 		"volume": true, "channel_volume": true, "max_height": true, "direct_dial": true, "repeat_ms": true,
 		"sleep_hours": true, "source_pref": true, "channels_url": true,
-		"cec_enabled": true, "cec_standby": true, "cec_keys": true,
+		"cec_enabled": true, "cec_standby": true, "cec_keys": true, "satip_tuner": true,
 	}
 	for k := range in {
 		if !allowed[k] {
@@ -198,6 +198,9 @@ func (app *App) apiConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	if regionChanged {
 		app.log.Add("Bundesland geändert – Senderliste neu sortiert")
+	}
+	if _, ok := in["satip_tuner"]; ok {
+		go app.tv.ReloadSource()
 	}
 	writeJSON(w, map[string]bool{"ok": true})
 }

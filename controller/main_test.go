@@ -449,3 +449,17 @@ func TestAppPlayerProtocol(t *testing.T) {
 		t.Fatal("android keymap")
 	}
 }
+
+func TestWithTuner(t *testing.T) {
+	in := "rtsp://10.0.0.5/?src=1&freq=11494&pol=h&msys=dvbs2&sr=22000&pids=0,5100"
+	if got := withTuner(in, 0); got != in {
+		t.Fatalf("auto changed url: %s", got)
+	}
+	want := "rtsp://10.0.0.5/?src=1&freq=11494&pol=h&msys=dvbs2&sr=22000&pids=0,5100&fe=3"
+	if got := withTuner(in, 3); got != want {
+		t.Fatalf("got %s", got)
+	}
+	if got := withTuner(in+"&fe=1", 2); got != strings.Replace(want, "fe=3", "fe=2", 1) {
+		t.Fatalf("replace: %s", got)
+	}
+}

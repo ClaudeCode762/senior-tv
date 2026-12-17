@@ -41,6 +41,7 @@ type Config struct {
 	SourcePref    map[string]string `json:"source_pref"` // je Sender: auto | ip | sat
 	ExtraChannels []Channel         `json:"extra_channels"`
 	SatIP         SatIPConfig       `json:"satip"`
+	SatIPTuner    int               `json:"satip_tuner"` // 0 = Receiver wählt, sonst fester Tuner (fe=)
 	ChannelsURL   string            `json:"channels_url"`
 }
 

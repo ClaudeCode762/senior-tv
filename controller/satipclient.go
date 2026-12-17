@@ -234,6 +234,27 @@ func rtpPayload(b []byte) ([]byte, bool) {
 	return b[off:end], true
 }
 
+// withTuner pins a SAT>IP request to one tuner (frontend, "fe=") of the receiver.
+func withTuner(rtspURL string, fe int) string {
+	if fe <= 0 {
+		return rtspURL
+	}
+	u, err := url.Parse(rtspURL)
+	if err != nil {
+		return rtspURL
+	}
+	// Reihenfolge der Parameter beibehalten, nur fe= ersetzen/anhängen
+	var parts []string
+	for _, p := range strings.Split(u.RawQuery, "&") {
+		if p != "" && !strings.HasPrefix(p, "fe=") {
+			parts = append(parts, p)
+		}
+	}
+	parts = append(parts, "fe="+strconv.Itoa(fe))
+	u.RawQuery = strings.Join(parts, "&")
+	return u.String()
+}
+
 // StreamProxy serves SAT>IP streams on localhost for mpv.
 type StreamProxy struct {
 	Addr string

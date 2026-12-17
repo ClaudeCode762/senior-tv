@@ -124,6 +124,13 @@
     <div class="actions"><button type="button" class="secondary" onclick="satDiscover()">Receiver im Netz suchen</button></div>
     <div id="sat-found" class="list"></div>
     <label>IP-Adresse des Receivers<input id="sat-host" placeholder="z. B. 192.168.178.50"></label>
+    <label>Tuner im Receiver
+      <select id="satip_tuner" data-cfg data-num>
+        <option value="0">Automatisch (Receiver wählt)</option>
+        <option value="1">Tuner 1</option><option value="2">Tuner 2</option>
+        <option value="3">Tuner 3</option><option value="4">Tuner 4</option>
+      </select></label>
+    <p class="hint">Nur nötig, wenn nicht an jedem Tuner ein Kabel von der Schüssel ankommt, oder ein Tuner für ein anderes Gerät frei bleiben soll.</p>
     <label class="check"><input type="checkbox" id="sat-shownew" checked> Neue Sender (z. B. RTL, SAT.1, ProSieben) gleich einblenden</label>
     <h3>Senderliste</h3>
     <div class="actions"><button type="button" onclick="satImport(true)">Mitgelieferte Liste Astra 19,2° Ost verwenden</button></div>

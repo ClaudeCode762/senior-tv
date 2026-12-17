@@ -223,13 +223,14 @@ func (tv *TV) loadSourceLocked() {
 	tv.applyChannelSettingsLocked()
 	maxH := tv.cfg.MaxHeight
 	audioPref := tv.cfg.AudioPref
+	tuner := tv.cfg.SatIPTuner
 	go func() {
 		target := src.URL
 		bitrate := "max"
 		switch src.Type {
 		case "satip":
 			if strings.HasPrefix(src.URL, "rtsp://") && tv.proxy != nil {
-				target = tv.proxy.URL(src.URL) // eigener SAT>IP-Client → lokaler HTTP-Stream
+				target = tv.proxy.URL(withTuner(src.URL, tuner)) // eigener SAT>IP-Client → lokaler HTTP-Stream
 			}
 		case "hls":
 			br, direct := resolveHLS(context.Background(), src.URL, maxH)
@@ -626,6 +627,16 @@ func firstNonEmpty(a ...string) string {
 }
 
 // ---- used by the web interface ----
+
+// ReloadSource starts the current channel again (e.g. after a tuner change).
+func (tv *TV) ReloadSource() {
+	tv.mu.Lock()
+	defer tv.mu.Unlock()
+	if tv.cur >= 0 && !tv.sleeping && !tv.tvOff {
+		tv.srcIdx = 0
+		tv.loadSourceLocked()
+	}
+}
 
 func (tv *TV) Config() Config {
 	tv.mu.Lock()
