@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"net/http"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -35,6 +36,7 @@ func (app *App) routes() http.Handler {
 	mux.HandleFunc("/api/extra", app.apiExtra)
 	mux.HandleFunc("/api/update-channels", app.apiUpdateChannels)
 	mux.HandleFunc("/api/backup", app.apiBackup)
+	mux.HandleFunc("/api/logs", app.pageLogs)
 	mux.HandleFunc("/api/restore", app.apiRestore)
 	mux.HandleFunc("/api/system", app.apiSystem)
 	mux.HandleFunc("/api/bt/status", app.apiBTStatus)
@@ -302,6 +304,48 @@ func (app *App) apiWifiConnect(w http.ResponseWriter, r *http.Request) {
 			app.log.Add("Verbunden mit WLAN „" + in.SSID + "“")
 		}
 	}()
+}
+
+// pageLogs shows the systemd journal as plain text:
+// /api/logs (Senior-TV), ?w=system, ?w=previous, ?w=kernel (vorheriger Start),
+// &n=Zeilen, &download=1.
+func (app *App) pageLogs(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	n := 500
+	if v, err := strconv.Atoi(q.Get("n")); err == nil && v > 0 && v <= 20000 {
+		n = v
+	}
+	args := []string{"--no-pager", "-o", "short-iso", "-n", strconv.Itoa(n)}
+	name := "seniortv"
+	switch q.Get("w") {
+	case "system":
+		args = append(args, "-b")
+		name = "system"
+	case "previous":
+		args = append(args, "-b", "-1")
+		name = "vorheriger-start"
+	case "kernel":
+		args = append(args, "-k", "-b")
+		name = "kernel"
+	default:
+		args = append(args, "-b", "-u", "seniortv.service", "-u", "seniortv-wifi.service")
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "journalctl", args...).CombinedOutput()
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	if q.Get("download") != "" {
+		w.Header().Set("Content-Disposition", `attachment; filename="seniortv-`+name+"-"+time.Now().Format("2006-01-02-1504")+`.log"`)
+	}
+	if err != nil && len(out) == 0 {
+		fmt.Fprintf(w, "Systemprotokoll nicht verfügbar (%v).\n\nEreignisse von Senior-TV:\n", err)
+		for _, e := range app.log.List() {
+			fmt.Fprintf(w, "%s %s\n", e.Time.Format("2006-01-02 15:04:05"), e.Text)
+		}
+		return
+	}
+	_, _ = w.Write(out)
 }
 
 func (app *App) apiBTStatus(w http.ResponseWriter, r *http.Request) {

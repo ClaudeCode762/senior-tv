@@ -119,6 +119,11 @@ Andere Tasten lassen sich im Webinterface unter „Fernbedienung → Anlernen“
 Wird der Fernseher ausgeschaltet, hält Senior-TV den Stream an. Beim Einschalten läuft er weiter.
 Die Optionen stehen im Webinterface unter „Fernbedienung → Fernseher (HDMI-CEC)“. Getestet ist das bisher nur ohne echte Hardware.
 
+## Protokolle
+
+Unten im Webinterface: **Senior-TV**, **System**, **Vorheriger Start** (z. B. nach einem unerwarteten Ausschalten), **Kernel**, **Herunterladen**.
+Direkt: `http://seniortv.local/api/logs?w=system&n=2000`. Das Protokoll bleibt über Neustarts erhalten (max. 64 MB).
+
 ## Entwicklung
 
 ```bash

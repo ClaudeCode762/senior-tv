@@ -120,7 +120,7 @@ install -m 0644 "$SRC/channels/channels.json" /usr/share/seniortv/channels.json
 # ---------------------------------------------------------------- Benutzer
 log "Lege Benutzer seniortv an"
 id seniortv >/dev/null 2>&1 || useradd --system --home-dir /var/lib/seniortv --shell /usr/sbin/nologin seniortv
-for g in video render input audio netdev bluetooth; do
+for g in video render input audio netdev bluetooth systemd-journal; do
 	getent group "$g" >/dev/null && usermod -aG "$g" seniortv
 done
 install -d -o seniortv -g seniortv -m 0755 /var/lib/seniortv
@@ -172,7 +172,7 @@ Wants=network.target
 [Service]
 User=seniortv
 Group=seniortv
-SupplementaryGroups=video render input audio bluetooth
+SupplementaryGroups=video render input audio bluetooth systemd-journal
 # NET_BIND_SERVICE: Webinterface auf Port 80; NET_ADMIN: HDMI-CEC-Monitor (cec-ctl --monitor)
 AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_NET_ADMIN
 RuntimeDirectory=seniortv
@@ -282,6 +282,17 @@ if [ "$KEEP_HOSTNAME" = 0 ]; then
 	fi
 	in_chroot || hostnamectl set-hostname "$HOSTNAME_NEW" 2>/dev/null || true
 fi
+
+# ---------------------------------------------------------------- Protokolle
+# Protokoll über Neustarts behalten (Webinterface: "Vorheriger Start"), klein halten wegen SD-Karte
+install -d /etc/systemd/journald.conf.d /var/log/journal
+cat >/etc/systemd/journald.conf.d/50-seniortv.conf <<'EOF'
+[Journal]
+Storage=persistent
+SystemMaxUse=64M
+SyncIntervalSec=1m
+EOF
+in_chroot || systemctl restart systemd-journald 2>/dev/null || true
 
 # ---------------------------------------------------------------- Ein/Aus-Taste
 # Die Ein/Aus-Taste einer Fernbedienung darf das Gerät nie herunterfahren:
