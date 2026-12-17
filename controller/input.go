@@ -64,8 +64,10 @@ func defaultKeymap() map[string]string {
 	set("vol_up", 0x223)      // BTN_DPAD_RIGHT
 	set("info", 0x130, 0x13b) // BTN_SOUTH (A), BTN_START
 	set("back", 0x131)        // BTN_EAST (B)
+	set("back", 174)          // KEY_EXIT (z. B. Kernel-CEC-Weiterleitung)
 	k["hat_up"], k["hat_down"] = "next", "prev"
 	k["hat_left"], k["hat_right"] = "vol_down", "vol_up"
+	defaultCECKeymap(k)
 	return k
 }
 

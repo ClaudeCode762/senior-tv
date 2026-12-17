@@ -19,6 +19,7 @@ var version = "dev"
 
 type App struct {
 	tv       *TV
+	cec      *CEC
 	mpv      *MPV
 	store    *Store
 	log      *EventLog
@@ -80,6 +81,8 @@ func main() {
 	go app.tv.Ticker()
 	go app.NetManager()
 	go app.channelUpdater()
+	app.cec = NewCEC(app)
+	go app.cec.Run()
 
 	srv := &http.Server{Addr: *listen, Handler: app.routes(), ReadHeaderTimeout: 10 * time.Second}
 	log.Printf("Webinterface auf %s", *listen)

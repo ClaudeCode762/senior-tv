@@ -47,6 +47,7 @@ type TV struct {
 	learn chan string // non-nil while the web interface waits for a key
 	extra string      // extra status line (e.g. hotspot info)
 	setup *SetupInfo  // first-setup screen with QR codes (nil = hidden)
+	tvOff bool        // Fernseher per CEC ausgeschaltet
 }
 
 func NewTV(m *MPV, store *Store, cfg *Config, base *ChannelFile, elog *EventLog) *TV {
@@ -168,7 +169,7 @@ func (tv *TV) loadSourceLocked() {
 		time.AfterFunc(15*time.Second, func() {
 			tv.mu.Lock()
 			defer tv.mu.Unlock()
-			if tv.loadGen == gen && !tv.sleeping {
+			if tv.loadGen == gen && !tv.sleeping && !tv.tvOff {
 				tv.loadSourceLocked()
 			}
 		})
@@ -209,7 +210,7 @@ func (tv *TV) loadSourceLocked() {
 		time.AfterFunc(25*time.Second, func() {
 			tv.mu.Lock()
 			defer tv.mu.Unlock()
-			if gen == tv.loadGen && !tv.playing && !tv.sleeping {
+			if gen == tv.loadGen && !tv.playing && !tv.sleeping && !tv.tvOff {
 				tv.log.Add(fmt.Sprintf("%s: Zeitüberschreitung (%s)", ch.Name, src.Type))
 				tv.srcIdx++
 				tv.loadSourceLocked()
@@ -232,12 +233,12 @@ func (tv *TV) HandleMPVEvent(ev map[string]any) {
 		}
 	case "end-file":
 		reason, _ := ev["reason"].(string)
-		if reason == "error" && tv.cur >= 0 && !tv.sleeping {
+		if reason == "error" && tv.cur >= 0 && !tv.sleeping && !tv.tvOff {
 			ch := tv.list[tv.cur]
 			tv.log.Add(fmt.Sprintf("%s: Stream-Fehler (%v)", ch.Name, ev["file_error"]))
 			tv.srcIdx++
 			tv.loadSourceLocked()
-		} else if reason == "eof" && tv.cur >= 0 && !tv.sleeping {
+		} else if reason == "eof" && tv.cur >= 0 && !tv.sleeping && !tv.tvOff {
 			// live streams should never end – reload
 			tv.loadSourceLocked()
 		}
@@ -248,7 +249,7 @@ func (tv *TV) HandleMPVEvent(ev map[string]any) {
 func (tv *TV) Watchdog() {
 	for range time.Tick(5 * time.Second) {
 		tv.mu.Lock()
-		if tv.sleeping || !tv.playing || tv.cur < 0 {
+		if tv.sleeping || tv.tvOff || !tv.playing || tv.cur < 0 {
 			tv.mu.Unlock()
 			continue
 		}
@@ -276,7 +277,7 @@ func (tv *TV) Ticker() {
 	for range time.Tick(15 * time.Second) {
 		tv.mu.Lock()
 		tv.updateClockLocked()
-		if h := tv.cfg.SleepHours; h > 0 && !tv.sleeping {
+		if h := tv.cfg.SleepHours; h > 0 && !tv.sleeping && !tv.tvOff {
 			idle := time.Since(tv.lastKey)
 			limit := time.Duration(h) * time.Hour
 			if idle > limit+5*time.Minute {
@@ -310,6 +311,11 @@ func (tv *TV) HandleKey(ev KeyEvent) {
 		return
 	}
 	tv.lastKey = time.Now()
+	if tv.tvOff {
+		tv.tvOff = false
+		tv.playLocked(tv.cur, true)
+		return
+	}
 	if tv.asking {
 		tv.asking = false
 		tv.clearStatusLocked()
@@ -551,6 +557,36 @@ func (tv *TV) Base() *ChannelFile {
 	return tv.base
 }
 
+// CECStandby: the TV was switched off – stop streaming (saves bandwidth).
+func (tv *TV) CECStandby() {
+	tv.mu.Lock()
+	defer tv.mu.Unlock()
+	if tv.tvOff {
+		return
+	}
+	tv.tvOff = true
+	tv.loadGen++
+	_, _ = tv.mpv.Command("stop")
+	tv.log.Add("Fernseher ausgeschaltet – Wiedergabe pausiert")
+}
+
+// CECWake: the TV was switched on – continue with the current channel.
+func (tv *TV) CECWake() {
+	tv.mu.Lock()
+	defer tv.mu.Unlock()
+	if !tv.tvOff {
+		return
+	}
+	tv.tvOff = false
+	tv.lastKey = time.Now()
+	tv.log.Add("Fernseher eingeschaltet – Wiedergabe läuft weiter")
+	if tv.sleeping {
+		tv.sleeping, tv.asking = false, false
+		tv.clearStatusLocked()
+	}
+	tv.playLocked(tv.cur, true)
+}
+
 func (tv *TV) PlayID(id string) bool {
 	tv.mu.Lock()
 	defer tv.mu.Unlock()
@@ -577,7 +613,7 @@ type Status struct {
 func (tv *TV) Status() Status {
 	tv.mu.Lock()
 	defer tv.mu.Unlock()
-	s := Status{Playing: tv.playing, Sleeping: tv.sleeping, Message: tv.status}
+	s := Status{Playing: tv.playing, Sleeping: tv.sleeping || tv.tvOff, Message: tv.status}
 	if tv.cur >= 0 && tv.cur < len(tv.list) {
 		c := tv.list[tv.cur]
 		s.Number, s.Channel, s.ID = tv.cur+1, c.Name, c.ID

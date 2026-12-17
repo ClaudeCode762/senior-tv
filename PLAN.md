@@ -12,7 +12,7 @@ Ziel: Raspberry Pi Zero (2) W am Fernseher, der nach dem Einschalten sofort ein 
 | Video-HW-Decoder | H.264 bis 1080p (über V4L2-M2M) | nur H.264-Streams, **auf 720p begrenzen** (TLS + HLS-Demux kosten CPU) |
 | WLAN | 2,4 GHz, 802.11n | ca. 3–5 Mbit/s je Stream nötig, reicht |
 | USB | 1× Micro-USB OTG | USB-Fernbedienung/FLIRC/Gamepad über OTG-Adapter (ggf. Mini-Hub) |
-| HDMI-CEC | ja (`/dev/cec0` mit `vc4-kms-v3d`) | nur für TV an/aus-Erkennung (optional) |
+| HDMI-CEC | ja (`/dev/cec0` mit `vc4-kms-v3d`) | TV an/aus-Erkennung + TV-Fernbedienung (optional, im Webinterface abschaltbar) |
 | Architektur | ARMv6 | **kein Widevine-DRM möglich** (siehe waipu) |
 | MPEG-2-Decoder | HW nur mit Lizenzschlüssel (Pi 0–3), sonst Software | SD-Privatsender per SAT>IP: Zero W grenzwertig, **Zero 2 W problemlos** |
 
@@ -192,7 +192,7 @@ Umgesetzt und in einer VM (QEMU, EFI) getestet: Boot in ca. 30 s direkt ins Prog
 
 Noch offen bzw. nicht auf echter Hardware getestet:
 - Raspberry Pi (Hardware-Decoder, Leistung Zero W) → Meilenstein 1
-- HDMI-CEC (TV an/aus, TV-Fernbedienung) – noch nicht umgesetzt
+- HDMI-CEC (über `cec-ctl`): umgesetzt, aber ohne Hardware nicht getestet – TV-Fernbedienung schaltet um (Tasten anlernbar), TV aus → Wiedergabe stoppt, TV an → läuft weiter
 - SAT>IP mit echtem Receiver (Wiedergabe über `rtsp_flags=satip_raw`)
 - Einrichtungs-WLAN/Captive Portal (in der VM kein WLAN)
 - Read-only-Root mit eigener Datenpartition, A/B-Updates

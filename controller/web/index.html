@@ -98,8 +98,14 @@
     <label class="check"><input type="checkbox" id="direct_dial" data-cfg> Direktwahl mit Zifferntasten</label>
     <label>Umschalten bei gedrückter Taste höchstens alle <select id="repeat_ms" data-cfg data-num>
       <option value="300">0,3 s</option><option value="400">0,4 s</option><option value="700">0,7 s</option><option value="1000">1 s</option></select></label>
+    <h3>Fernseher (HDMI-CEC)</h3>
+    <p>Status: <b id="cec-status">–</b></p>
+    <label class="check"><input type="checkbox" id="cec_enabled" data-cfg> HDMI-CEC benutzen</label>
+    <label class="check"><input type="checkbox" id="cec_keys" data-cfg> Mit der Fernbedienung des Fernsehers umschalten</label>
+    <label class="check"><input type="checkbox" id="cec_standby" data-cfg> Fernseher aus → Wiedergabe anhalten (spart Datenvolumen)</label>
+    <p class="hint">Am Fernseher muss CEC eingeschaltet sein (heißt je nach Hersteller z. B. Anynet+, SimpLink, Bravia Sync, EasyLink oder HDMI-CEC).</p>
     <h3>Tasten anlernen</h3>
-    <p class="hint">„Anlernen“ drücken, dann innerhalb von 20 Sekunden die gewünschte Taste auf der Fernbedienung.</p>
+    <p class="hint">„Anlernen“ drücken, dann innerhalb von 20 Sekunden die gewünschte Taste drücken – auf der USB-Fernbedienung, dem Controller oder der TV-Fernbedienung (CEC).</p>
     <div id="learn-list" class="list"></div>
     <div class="actions"><button type="button" class="secondary" onclick="post('/api/keymap/reset',{}).then(load)">Standardbelegung wiederherstellen</button></div>
   </section>

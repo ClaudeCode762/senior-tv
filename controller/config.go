@@ -8,7 +8,7 @@ import (
 	"sync"
 )
 
-const configVersion = 1
+const configVersion = 2
 
 // Config is everything the relatives can change in the web interface.
 type Config struct {
@@ -35,6 +35,9 @@ type Config struct {
 	RepeatMS      int               `json:"repeat_ms"`
 	Keymap        map[string]string `json:"keymap"` // Linux-Keycode (oder hat_*) → Aktion
 	SleepHours    int               `json:"sleep_hours"`
+	CECEnabled    bool              `json:"cec_enabled"` // HDMI-CEC benutzen
+	CECStandby    bool              `json:"cec_standby"` // Fernseher aus → Wiedergabe stoppen
+	CECKeys       bool              `json:"cec_keys"`    // Tasten der TV-Fernbedienung benutzen
 	SourcePref    map[string]string `json:"source_pref"` // je Sender: auto | ip | sat
 	ExtraChannels []Channel         `json:"extra_channels"`
 	SatIP         SatIPConfig       `json:"satip"`
@@ -62,6 +65,9 @@ func defaultConfig() *Config {
 		DirectDial:    true,
 		RepeatMS:      400,
 		SleepHours:    0,
+		CECEnabled:    true,
+		CECStandby:    true,
+		CECKeys:       true,
 		Keymap:        defaultKeymap(),
 		SubtitlesFor:  map[string]bool{},
 		ChannelVolume: map[string]int{},
@@ -102,6 +108,10 @@ func (c *Config) fillDefaults() {
 	}
 	if len(c.Keymap) == 0 {
 		c.Keymap = d.Keymap
+	}
+	if c.Version < 2 { // v2: HDMI-CEC
+		c.CECEnabled, c.CECStandby, c.CECKeys = true, true, true
+		defaultCECKeymap(c.Keymap)
 	}
 	if c.SubtitlesFor == nil {
 		c.SubtitlesFor = map[string]bool{}

@@ -84,7 +84,7 @@ log "Plattform: $PLATFORM ($ARCH)"
 log "Installiere Pakete"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
-PKGS="mpv network-manager dnsmasq-base avahi-daemon libnss-mdns fonts-dejavu-core ca-certificates curl alsa-utils dbus"
+PKGS="mpv v4l-utils network-manager dnsmasq-base avahi-daemon libnss-mdns fonts-dejavu-core ca-certificates curl alsa-utils dbus"
 apt-cache show polkitd >/dev/null 2>&1 && PKGS="$PKGS polkitd" || PKGS="$PKGS policykit-1"
 # shellcheck disable=SC2086
 apt-get install -y -q --no-install-recommends $PKGS
@@ -171,7 +171,8 @@ Wants=network.target
 User=seniortv
 Group=seniortv
 SupplementaryGroups=video render input audio
-AmbientCapabilities=CAP_NET_BIND_SERVICE
+# NET_BIND_SERVICE: Webinterface auf Port 80; NET_ADMIN: HDMI-CEC-Monitor (cec-ctl --monitor)
+AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_NET_ADMIN
 RuntimeDirectory=seniortv
 ExecStart=/usr/local/bin/seniortv
 Restart=always

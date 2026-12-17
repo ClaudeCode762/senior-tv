@@ -93,6 +93,10 @@ VBoxManage startvm SeniorTV
 
 Andere Tasten lassen sich im Webinterface unter „Fernbedienung → Anlernen“ zuweisen.
 
+**Fernbedienung des Fernsehers (HDMI-CEC, Raspberry Pi):** Ist CEC am Fernseher eingeschaltet (Anynet+, SimpLink, Bravia Sync, EasyLink …), schalten Pfeiltasten, Programm +/− und Ziffern der TV-Fernbedienung um.
+Wird der Fernseher ausgeschaltet, hält Senior-TV den Stream an. Beim Einschalten läuft er weiter.
+Die Optionen stehen im Webinterface unter „Fernbedienung → Fernseher (HDMI-CEC)“. Getestet ist das bisher nur ohne echte Hardware.
+
 ## Entwicklung
 
 ```bash

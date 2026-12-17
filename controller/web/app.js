@@ -37,6 +37,7 @@ function render() {
   $('wizard').hidden = true; $('settings').hidden = false;
   renderChannels(); renderCfgInputs(); renderPerChannel(); renderLearn(); renderSat(); renderNet(); renderLog();
   $('devices').textContent = S.devices.length ? S.devices.join(', ') : 'keine';
+  renderCEC();
   $('version').textContent = S.version;
 }
 
@@ -177,6 +178,15 @@ async function perCh(key, id, val) {
 }
 
 // ---------- Fernbedienung ----------
+function renderCEC() {
+  const c = S.cec || {};
+  const pwr = {on: 'Fernseher an', standby: 'Fernseher aus'}[c.tv_power] || 'Zustand unbekannt';
+  $('cec-status').textContent = !S.config.cec_enabled ? 'ausgeschaltet'
+    : !c.available ? 'kein CEC-Anschluss gefunden (nur am Raspberry Pi verfügbar)'
+    : c.error ? c.error
+    : c.phys_addr === 'f.f.f.f' ? 'kein Fernseher erkannt – HDMI-Kabel und CEC-Einstellung am TV prüfen'
+    : `verbunden${c.tv_name ? ' mit ' + c.tv_name : ''} (HDMI ${c.phys_addr || '?'}) – ${pwr}${c.last_key ? ', letzte Taste ' + c.last_key : ''}`;
+}
 function renderLearn() {
   const km = S.config.keymap;
   const keysFor = a => Object.entries(km).filter(([, v]) => v === a).length;

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bufio"
+	"os"
 	"strings"
 	"testing"
 )
@@ -107,5 +109,51 @@ func TestDefaultKeymap(t *testing.T) {
 		if k[code] != want {
 			t.Errorf("%s → %s, want %s", code, k[code], want)
 		}
+	}
+}
+
+func TestCECMonitorParse(t *testing.T) {
+	out := "Initial Event: State Change: PA: 1.0.0.0, LA mask: 0x0010, Conn Info: yes\n" +
+		"Received from TV to Playback Device 1 (0 to 4): USER_CONTROL_PRESSED (0x44):\n" +
+		"\tui-cmd: up (0x01)\n" +
+		"\tSequence: 0 Rx Timestamp: 100.000s\n" +
+		"Received from TV to Playback Device 1 (0 to 4): USER_CONTROL_RELEASED (0x45)\n" +
+		"\tSequence: 0 Rx Timestamp: 100.200s\n" +
+		"Received from TV to all (0 to 15): STANDBY (0x36)\n" +
+		"\tSequence: 0 Rx Timestamp: 105.000s\n"
+	var msgs []cecMsg
+	parseCECMonitor(bufio.NewScanner(strings.NewReader(out)), func(m cecMsg) { msgs = append(msgs, m) })
+	if len(msgs) != 3 {
+		t.Fatalf("got %d messages: %+v", len(msgs), msgs)
+	}
+	if msgs[0].Opcode != 0x44 || msgs[0].From != 0 || msgs[0].To != 4 {
+		t.Errorf("first: %+v", msgs[0])
+	}
+	if u := reUICmd.FindStringSubmatch(msgs[0].Args[0]); u == nil || u[1] != "01" {
+		t.Errorf("ui-cmd not parsed: %v", msgs[0].Args)
+	}
+	if msgs[2].Opcode != cecStandby || msgs[2].To != 15 {
+		t.Errorf("standby: %+v", msgs[2])
+	}
+	if p := rePwr.FindStringSubmatch("\tpwr-state: standby (0x01)"); p == nil || p[1] != "standby" {
+		t.Error("pwr-state")
+	}
+	if parsePhysAddr("Physical Address           : 1.0.0.0\n") != "1.0.0.0" {
+		t.Error("phys addr")
+	}
+	k := defaultKeymap()
+	if k["cec_01"] != "next" || k["cec_23"] != "3" || k["cec_00"] != "info" {
+		t.Error("cec keymap")
+	}
+}
+
+func TestConfigMigrationV1(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(dir+"/config.json", []byte(`{"version":1,"keymap":{"103":"next"},"cec_enabled":false}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c, _ := (&Store{dir: dir}).LoadConfig()
+	if !c.CECEnabled || c.Keymap["cec_01"] != "next" || c.Keymap["103"] != "next" || c.Version != configVersion {
+		t.Fatalf("migration failed: %+v", c)
 	}
 }
