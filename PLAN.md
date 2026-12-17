@@ -138,11 +138,11 @@ Alles, was Angehörige einstellen, geht übers Handy/PC im Browser. Am Gerät se
    1. **WLAN** wählen (Scan-Liste) + Passwort → Verbindung wird getestet, bevor der Hotspot schließt.
    2. **Wohnort/Bundesland** → Regionalsender auf Platz 3, Senderliste vorsortiert.
    3. **Fernbedienung anlernen** (optional): „Drücken Sie jetzt die Taste für *nächster Sender*“ … → Keymap gespeichert. Standardprofile greifen ohne Anlernen.
-   4. **Admin-Passwort** festlegen (für spätere Änderungen).
+   4. Fertig – kein Passwort (Entscheidung: nur die Familie nutzt das Webinterface im Heimnetz).
 4. Gerät wechselt ins Heim-WLAN, TV zeigt „Fertig“ + Adresse `http://seniortv.local` und spielt Sender 1.
 - Alternative für Technik-Affine: `seniortv.txt` auf der Boot-Partition (gleiche Felder) → überspringt den Assistenten.
 
-### 5.2 Einstellungen im Betrieb (`http://seniortv.local`, Login mit Admin-Passwort)
+### 5.2 Einstellungen im Betrieb (`http://seniortv.local`, ohne Login)
 | Bereich | Einstellungen |
 |---|---|
 | **Sender** | Reihenfolge per Drag & Drop, Sender aus-/einblenden, Startsender („zuletzt gesehen“ oder fest), Senderliste jetzt aktualisieren |
@@ -161,9 +161,8 @@ Alles, was Angehörige einstellen, geht übers Handy/PC im Browser. Am Gerät se
 
 ### 5.3 Sicherheit
 - Webinterface nur im lokalen Netz, kein Cloud-Dienst, keine Portfreigabe.
-- Admin-Passwort (bcrypt) + Session-Cookie; Passwort vergessen → „Werkseinstellungen“ per Tastenkombination an der Fernbedienung (10 s gedrückt halten) oder Datei auf Boot-Partition.
-- Rate-Limit beim Login. HTTP im LAN (TLS optional mit selbstsigniertem Zertifikat).
-- Ohne Login sichtbar: nur „Gerät läuft“-Statusseite.
+- **Kein Passwort** (Entscheidung): nur die Familie im Heimnetz greift zu.
+- **Kein Zurücksetzen per Tastenkombination** (Entscheidung: zu riskant). Werkseinstellungen nur im Webinterface mit Bestätigung.
 
 ### 5.4 Selbstheilung („nie mehr anfassen“)
 - **Config**: atomar schreiben, Schema-Version + Migration; ungültige Config → automatisch `config.last-good.json`.
@@ -176,24 +175,28 @@ Alles, was Angehörige einstellen, geht übers Handy/PC im Browser. Am Gerät se
 
 ---
 
-## 6. Repo-Struktur
+## 6. Repo-Struktur & Stand der Umsetzung
 
 ```
 senior-tv/
-├─ controller/          Go-Quellcode (input/evdev, keymap, cec, mpv-ipc, hls, osd, config, api, watchdog)
-├─ channels/
-│  ├─ channels.json     Senderliste (Name, Nummer, URLs, Region)
-│  └─ check.go          CI-Prüfung: jede URL erreichbar, H.264, Variante ≤720p
-├─ image/
-│  ├─ pi-gen-stage/     eigene pi-gen-Stage (Pakete, Services, read-only)
-│  └─ files/            mpv.conf, systemd-Units, NetworkManager-Config
-├─ controller/web/      Webinterface (HTML/CSS/JS, per go:embed eingebettet)
-└─ .github/workflows/   Build Image + täglicher Kanal-Check
+├─ controller/          Go-Programm: Senderwahl, mpv-IPC, evdev-Eingabe, Einblendungen,
+│  │                    QR-Einrichtungsbildschirm, Webinterface, SAT>IP (SSDP + M3U-Import), WLAN (nmcli)
+│  └─ web/              Webinterface (HTML/CSS/JS, per go:embed eingebettet)
+├─ channels/channels.json  Senderliste (28 öffentlich-rechtliche Sender); Geräte laden nachts von main nach
+├─ install.sh           macht aus Debian / Raspberry Pi OS ein Senior-TV (auch --uninstall)
+├─ image/build-vm.sh    VirtualBox-Testimage (Debian 13 amd64, EFI) als .vdi
+└─ .github/workflows/   Tests, Programme für amd64/arm64/armv6, VM-Image, Kanal-Check
 ```
 
-- `channels.json` wird von CI täglich gegen die Streams geprüft; defekte URLs → Issue. Gerät lädt die Liste nur, wenn sie signiert ist (minisign), sonst behält es die alte.
+Umgesetzt und in einer VM (QEMU, EFI) getestet: Boot in ca. 30 s direkt ins Programm, QR-Code beim ersten Start, Einrichtungsassistent, Senderwechsel per Tastatur (▲▼, Ziffern, Zurück, Info), Einblendungen, Fallback „Kein Empfang“ mit automatischem Neuversuch, Webinterface-API.
 
----
+Noch offen bzw. nicht auf echter Hardware getestet:
+- Raspberry Pi (Hardware-Decoder, Leistung Zero W) → Meilenstein 1
+- HDMI-CEC (TV an/aus, TV-Fernbedienung) – noch nicht umgesetzt
+- SAT>IP mit echtem Receiver (Wiedergabe über `rtsp_flags=satip_raw`)
+- Einrichtungs-WLAN/Captive Portal (in der VM kein WLAN)
+- Read-only-Root mit eigener Datenpartition, A/B-Updates
+- Signatur der Senderliste (derzeit HTTPS von GitHub)
 
 ## 7. Meilensteine
 

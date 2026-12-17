@@ -1,0 +1,66 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: controller/go.mod
+      - run: make test
+      - run: bash -n install.sh image/build-vm.sh
+      - run: make dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seniortv-binaries
+          path: dist/
+
+  vm-image:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: controller/go.mod
+      - name: Werkzeuge
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q mmdebstrap debian-archive-keyring dosfstools mtools fdisk grub-efi-amd64-bin grub-common qemu-utils xz-utils
+      - run: make dist
+      - run: sudo ./image/build-vm.sh build
+      - run: sudo xz -T0 -6 build/seniortv-vm.vdi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seniortv-virtualbox
+          path: build/seniortv-vm.vdi.xz
+          compression-level: 0
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" build/seniortv-vm.vdi.xz dist/* --generate-notes
+
+  channels-check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Senderliste prüfen (alle Master-Playlists erreichbar?)
+        run: |
+          fail=0
+          for u in $(python3 -c "import json;[print(s['url']) for c in json.load(open('channels/channels.json'))['channels'] for s in c['sources']]"); do
+            if curl -sfL -m 15 -o /tmp/m.m3u8 "$u" && grep -q '#EXTM3U' /tmp/m.m3u8; then echo "OK   $u"; else echo "FEHL $u"; fail=1; fi
+          done
+          # Geo-Blocking (Server außerhalb DE) führt zu Fehlern – nur Warnung
+          [ $fail = 0 ] || echo "::warning::Einige Streams nicht erreichbar (evtl. Geo-Blocking des CI-Servers)"

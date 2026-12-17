@@ -1,0 +1,19 @@
+VERSION ?= $(shell git describe --always --dirty 2>/dev/null || echo dev)
+LDFLAGS := -s -w -X main.version=$(VERSION)
+GOBUILD := cd controller && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags "$(LDFLAGS)"
+
+.PHONY: dist test vm clean
+dist: ## Programme für alle Plattformen bauen (dist/)
+	mkdir -p dist
+	$(GOBUILD) -o ../dist/seniortv-linux-amd64 .
+	cd controller && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$(LDFLAGS)" -o ../dist/seniortv-linux-arm64 .
+	cd controller && CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=6 go build -trimpath -ldflags "$(LDFLAGS)" -o ../dist/seniortv-linux-armv6 .
+
+test:
+	cd controller && go vet ./... && go test ./...
+
+vm: dist ## VirtualBox-Testimage bauen (braucht root, mmdebstrap)
+	sudo ./image/build-vm.sh
+
+clean:
+	rm -rf dist build controller/seniortv.bin

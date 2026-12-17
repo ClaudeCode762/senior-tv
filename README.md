@@ -1,1 +1,108 @@
-# senior-tv
+# Senior-TV
+
+Fernsehen über Internet (und optional SAT>IP) für Senioren auf Raspberry Pi Zero (2) W, PC oder VM:
+einschalten → das Programm läuft. Umschalten mit einer einfachen USB-Fernbedienung, einem FLIRC-Adapter oder einem Gamecontroller.
+Alle Einstellungen nehmen Angehörige einmalig über ein Webinterface vor.
+
+Plan und Hintergründe: [PLAN.md](PLAN.md)
+
+## Installation auf Debian / Raspberry Pi OS
+
+Voraussetzung: frisches **Raspberry Pi OS Lite** (Bookworm/Trixie) oder **Debian 12/13** ohne Desktop, mit Internet.
+
+```bash
+sudo apt-get install -y git
+```
+
+```bash
+git clone https://github.com/ClaudeCode762/senior-tv.git
+```
+
+```bash
+cd senior-tv && sudo ./install.sh
+```
+
+```bash
+sudo reboot
+```
+
+- `install.sh` installiert mpv, NetworkManager und avahi, legt den Dienst `seniortv` an und schaltet Login und Bootmeldungen auf dem Bildschirm ab.
+- Das Programm wird aus `dist/` genommen (`make dist`) oder automatisch gebaut. Fehlt Go, lädt das Skript es nur für den Bau herunter.
+- Optionen: `--platform pi|pc|vm`, `--hostname NAME`, `--keep-hostname`, `--no-console-quiet`, `--uninstall` (siehe `./install.sh --help`).
+
+## Erster Start
+
+1. Der Fernseher zeigt einen **QR-Code**. Mit dem Handy scannen, schon öffnet sich die Einrichtung.
+   Ohne Netzwerk öffnet das Gerät nach kurzer Zeit das WLAN **„SeniorTV-Einrichtung“**. Der Fernseher zeigt dann zwei QR-Codes: einen zum Verbinden mit dem WLAN, einen für die Einrichtungsseite.
+2. Im Assistenten WLAN und Bundesland wählen, fertig.
+3. Später erreichbar unter `http://seniortv.local` oder unter der IP-Adresse des Geräts. Ein Passwort gibt es nicht, das Webinterface ist nur im Heimnetz erreichbar.
+
+## Testen in VirtualBox
+
+Image bauen (Linux, root, ca. 5 Minuten):
+
+```bash
+sudo apt-get install -y mmdebstrap dosfstools mtools fdisk grub-efi-amd64-bin qemu-utils golang
+```
+
+```bash
+make vm
+```
+
+Ergebnis: `build/seniortv-vm.vdi`. Alternativ das Artefakt **seniortv-virtualbox** aus GitHub Actions laden (`.vdi.xz`, entpacken mit `xz -d`).
+
+VM anlegen (oder mit diesen Werten in der Oberfläche):
+
+```bash
+VBoxManage createvm --name SeniorTV --ostype Debian_64 --register
+```
+
+```bash
+VBoxManage modifyvm SeniorTV --firmware efi --memory 1024 --cpus 2 --graphicscontroller vmsvga --vram 32 --audio-driver default --audio-controller hda --audio-out on --nic1 bridged --bridgeadapter1 "$(VBoxManage list bridgedifs | awk -F': +' '/^Name:/{print $2; exit}')" --usb on --usbxhci on
+```
+
+```bash
+VBoxManage storagectl SeniorTV --name SATA --add sata --portcount 1
+```
+
+```bash
+VBoxManage storageattach SeniorTV --storagectl SATA --port 0 --type hdd --medium build/seniortv-vm.vdi
+```
+
+```bash
+VBoxManage startvm SeniorTV
+```
+
+- **EFI muss eingeschaltet sein** (System → „EFI aktivieren“).
+- **Netzwerk „Netzwerkbrücke“**, damit Webinterface, `seniortv.local` und SAT>IP-Suche im Heimnetz funktionieren.
+- **Bedienung in der VM:** Pfeil hoch/runter oder Bild hoch/runter schaltet um, Ziffern wählen direkt, Enter blendet Info ein, Rücktaste springt zum letzten Sender, Pfeil links/rechts regelt die Lautstärke.
+  FLIRC oder Gamepad per USB-Durchreichung (Geräte → USB) testen.
+- Test-Login auf der Konsole bzw. per SSH: `admin` / `seniortv`. **Nur für die Test-VM.**
+- In der VM wird in Software dekodiert. Auf dem Pi übernimmt der Hardware-Decoder.
+
+## Fernbedienung
+
+| Taste | Aktion |
+|---|---|
+| ▲ / CH+ / Steuerkreuz ▲ | nächster Sender |
+| ▼ / CH− / Steuerkreuz ▼ | vorheriger Sender |
+| 0–9 | Direktwahl |
+| OK / Enter / Info / Gamepad A | Sendername + Uhrzeit |
+| Zurück / Gamepad B | letzter Sender |
+| ◀ ▶ / Vol± | Lautstärke |
+
+Andere Tasten lassen sich im Webinterface unter „Fernbedienung → Anlernen“ zuweisen.
+
+## Entwicklung
+
+```bash
+make test
+```
+
+```bash
+make dist
+```
+
+- `controller/`: Go-Programm (Senderwahl, mpv-Steuerung über IPC, evdev-Eingabe, Einblendungen, Webinterface, SAT>IP, WLAN über nmcli)
+- `channels/channels.json`: Senderliste. Geräte laden sie nachts von `main` nach.
+- `image/build-vm.sh`: VirtualBox-Image. `install.sh`: Installation auf Debian/Raspberry Pi OS.

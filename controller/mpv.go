@@ -1,0 +1,193 @@
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net"
+	"os"
+	"os/exec"
+	"sync"
+	"syscall"
+	"time"
+)
+
+// MPV runs one mpv process in idle mode and talks to it over the JSON IPC socket.
+type MPV struct {
+	Socket string
+	Args   []string
+	Events chan map[string]any
+
+	mu      sync.Mutex
+	conn    net.Conn
+	nextID  int64
+	pending map[int64]chan map[string]any
+	cmd     *exec.Cmd
+}
+
+func NewMPV(socket string, extraArgs []string) *MPV {
+	return &MPV{
+		Socket:  socket,
+		Args:    extraArgs,
+		Events:  make(chan map[string]any, 64),
+		pending: map[int64]chan map[string]any{},
+	}
+}
+
+// Run starts mpv and restarts it whenever it exits. It never returns.
+func (m *MPV) Run(onStart func()) {
+	for {
+		if err := m.startOnce(); err != nil {
+			log.Printf("mpv: %v", err)
+			time.Sleep(3 * time.Second)
+			continue
+		}
+		onStart()
+		err := m.cmd.Wait()
+		log.Printf("mpv beendet: %v – Neustart", err)
+		m.mu.Lock()
+		if m.conn != nil {
+			m.conn.Close()
+			m.conn = nil
+		}
+		m.mu.Unlock()
+		time.Sleep(2 * time.Second)
+	}
+}
+
+func (m *MPV) startOnce() error {
+	_ = os.Remove(m.Socket)
+	args := append([]string{
+		"--idle=yes",
+		"--force-window=yes",
+		"--input-ipc-server=" + m.Socket,
+		"--no-terminal",
+		"--msg-level=all=warn",
+		"--fullscreen=yes",
+		"--osc=no",
+		"--input-default-bindings=no",
+		"--input-vo-keyboard=no",
+		"--keep-open=no",
+		"--cache=yes",
+		"--demuxer-max-bytes=24MiB",
+		"--demuxer-max-back-bytes=4MiB",
+		"--network-timeout=15",
+		"--slang=de,deu,ger",
+		"--sub-visibility=no",
+		"--osd-level=0",
+		"--cursor-autohide=always",
+		"--audio-fallback-to-null=yes", // ohne Soundkarte trotzdem Bild zeigen
+	}, m.Args...)
+	m.cmd = exec.Command("mpv", args...)
+	m.cmd.Stdout = os.Stdout
+	m.cmd.Stderr = os.Stderr
+	m.cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM} // mpv ends with the controller
+	if err := m.cmd.Start(); err != nil {
+		return err
+	}
+	var conn net.Conn
+	var err error
+	for i := 0; i < 100; i++ {
+		conn, err = net.Dial("unix", m.Socket)
+		if err == nil {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if err != nil {
+		_ = m.cmd.Process.Kill()
+		_ = m.cmd.Wait()
+		return fmt.Errorf("IPC-Socket nicht erreichbar: %w", err)
+	}
+	m.mu.Lock()
+	m.conn = conn
+	m.mu.Unlock()
+	go m.readLoop(conn)
+	return nil
+}
+
+func (m *MPV) readLoop(conn net.Conn) {
+	sc := bufio.NewScanner(conn)
+	sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
+	for sc.Scan() {
+		var msg map[string]any
+		if err := json.Unmarshal(sc.Bytes(), &msg); err != nil {
+			continue
+		}
+		if idf, ok := msg["request_id"].(float64); ok && msg["event"] == nil {
+			m.mu.Lock()
+			ch := m.pending[int64(idf)]
+			delete(m.pending, int64(idf))
+			m.mu.Unlock()
+			if ch != nil {
+				ch <- msg
+			}
+			continue
+		}
+		if _, ok := msg["event"]; ok {
+			select {
+			case m.Events <- msg:
+			default: // drop if nobody listens
+			}
+		}
+	}
+}
+
+func (m *MPV) Command(args ...any) (any, error) {
+	m.mu.Lock()
+	if m.conn == nil {
+		m.mu.Unlock()
+		return nil, errors.New("mpv läuft nicht")
+	}
+	m.nextID++
+	id := m.nextID
+	ch := make(chan map[string]any, 1)
+	m.pending[id] = ch
+	var cmd any = args
+	if len(args) == 1 {
+		if named, ok := args[0].(map[string]any); ok {
+			cmd = named // mpv named-argument form
+		}
+	}
+	b, _ := json.Marshal(map[string]any{"command": cmd, "request_id": id})
+	_, err := m.conn.Write(append(b, '\n'))
+	m.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	select {
+	case resp := <-ch:
+		if e, _ := resp["error"].(string); e != "success" {
+			return nil, fmt.Errorf("mpv %v: %s", args[0], e)
+		}
+		return resp["data"], nil
+	case <-time.After(5 * time.Second):
+		m.mu.Lock()
+		delete(m.pending, id)
+		m.mu.Unlock()
+		return nil, errors.New("mpv antwortet nicht")
+	}
+}
+
+func (m *MPV) Set(prop string, val any) error {
+	_, err := m.Command("set_property", prop, val)
+	return err
+}
+
+func (m *MPV) Get(prop string) (any, error) {
+	return m.Command("get_property", prop)
+}
+
+// Overlay shows ASS text in a 1280x720 coordinate system. Empty text removes it.
+func (m *MPV) Overlay(id int, ass string) {
+	if ass == "" {
+		_, _ = m.Command(map[string]any{"name": "osd-overlay", "id": id, "format": "none", "data": ""})
+		return
+	}
+	_, _ = m.Command(map[string]any{
+		"name": "osd-overlay", "id": id, "format": "ass-events",
+		"data": ass, "res_x": 1280, "res_y": 720, "z": id,
+	})
+}

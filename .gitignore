@@ -1,0 +1,6 @@
+dist/
+build/
+controller/seniortv.bin
+*.vdi
+*.img
+*.raw

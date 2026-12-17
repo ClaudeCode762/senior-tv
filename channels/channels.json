@@ -1,0 +1,388 @@
+{
+ "version": 2026121701,
+ "source": "Offizielle Livestreams der öffentlich-rechtlichen Sender; Adressen nach github.com/jnk22/kodinerds-iptv",
+ "channels": [
+  {
+   "id": "daserste",
+   "name": "Das Erste",
+   "group": "national",
+   "rank": 1,
+   "sources": [
+    {
+     "type": "hls",
+     "url": "https://daserste-live.ard-mcdn.de/daserste/live/hls/de/master.m3u8"
+    }
+   ]
+  },
+  {
+   "id": "zdf",
+   "name": "ZDF",
+   "group": "national",
+   "rank": 2,
+   "sources": [
+    {
+     "type": "hls",
+     "url": "https://zdf-hls-15.akamaized.net/hls/live/2016498/de/veryhigh/master.m3u8"
+    }
+   ]
+  },
+  {
+   "id": "3sat",
+   "name": "3sat",
+   "group": "national",
+   "rank": 10,
+   "sources": [
+    {
+     "type": "hls",
+     "url": "https://zdf-hls-18.akamaized.net/hls/live/2016501/dach/veryhigh/master.m3u8"
+    }
+   ]
+  },
+  {
+   "id": "arte",
+   "name": "arte",
+   "group": "national",
+   "rank": 11,
+   "sources": [
+    {
+     "type": "hls",
+     "url": "https://artesimulcast.akamaized.net/hls/live/2030993/artelive_de/master.m3u8"
+    }
+   ]
+  },
+  {
+   "id": "phoenix",
+   "name": "phoenix",
+   "group": "national",
+   "rank": 12,
+   "sources": [
+    {
+     "type": "hls",
+     "url": "https://zdf-hls-19.akamaized.net/hls/live/2016502/de/veryhigh/master.m3u8"
+    }
+   ]
+  },
+  {
+   "id": "tagesschau24",
+   "name": "tagesschau24",
+   "group": "national",
+   "rank": 13,
+   "sources": [
+    {
+     "type": "hls",
+     "url": "https://tagesschau.akamaized.net/hls/live/2020115/tagesschau/tagesschau_1/master.m3u8"
+    }
+   ]
+  },
+  {
+   "id": "zdfneo",
+   "name": "ZDFneo",
+   "group": "national",
+   "rank": 14,
+   "sources": [
+    {
+     "type": "hls",
+     "url": "https://zdf-hls-16.akamaized.net/hls/live/2016499/de/veryhigh/master.m3u8"
+    }
+   ]
+  },
+  {
+   "id": "zdfinfo",
+   "name": "ZDFinfo",
+   "group": "national",
+   "rank": 15,
+   "sources": [
+    {
+     "type": "hls",
+     "url": "https://zdf-hls-17.akamaized.net/hls/live/2016500/de/veryhigh/master.m3u8"
+    }
+   ]
+  },
+  {
+   "id": "one",
+   "name": "ONE",
+   "group": "national",
+   "rank": 16,
+   "sources": [
+    {
+     "type": "hls",
+     "url": "https://mcdn-one.ard.de/ardone/hls/master.m3u8"
+    }
+   ]
+  },
+  {
+   "id": "ardalpha",
+   "name": "ARD alpha",
+   "group": "national",
+   "rank": 17,
+   "sources": [
+    {
+     "type": "hls",
+     "url": "https://mcdn.br.de/br/fs/ard_alpha/hls/de/master.m3u8"
+    }
+   ]
+  },
+  {
+   "id": "kika",
+   "name": "KiKA",
+   "group": "national",
+   "rank": 18,
+   "sources": [
+    {
+     "type": "hls",
+     "url": "https://kikageohls.akamaized.net/hls/live/2022693/livetvkika_de/master.m3u8"
+    }
+   ]
+  },
+  {
+   "id": "dw",
+   "name": "DW",
+   "group": "national",
+   "rank": 40,
+   "sources": [
+    {
+     "type": "hls",
+     "url": "https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8"
+    }
+   ]
+  },
+  {
+   "id": "br-sued",
+   "name": "BR Fernsehen",
+   "group": "regional",
+   "rank": 20,
+   "sources": [
+    {
+     "type": "hls",
+     "url": "https://mcdn.br.de/br/fs/bfs_sued/hls/de/master.m3u8"
+    }
+   ],
+   "regions": [
+    "BY"
+   ]
+  },
+  {
+   "id": "br-nord",
+   "name": "BR Fernsehen Nord",
+   "group": "regional",
+   "rank": 21,
+   "sources": [
+    {
+     "type": "hls",
+     "url": "https://mcdn.br.de/br/fs/bfs_nord/hls/de/master.m3u8"
+    }
+   ]
+  },
+  {
+   "id": "hr",
+   "name": "hr-fernsehen",
+   "group": "regional",
+   "rank": 22,
+   "sources": [
+    {
+     "type": "hls",
+     "url": "https://hrhlsde.akamaized.net/hls/live/2024526/hrhlsde/master.m3u8"
+    }
+   ],
+   "regions": [
+    "HE"
+   ]
+  },
+  {
+   "id": "mdr-sn",
+   "name": "MDR Sachsen",
+   "group": "regional",
+   "rank": 23,
+   "sources": [
+    {
+     "type": "hls",
+     "url": "https://mdrtvsnhls.akamaized.net/hls/live/2016928/mdrtvsn/master.m3u8"
+    }
+   ],
+   "regions": [
+    "SN"
+   ]
+  },
+  {
+   "id": "mdr-st",
+   "name": "MDR Sachsen-Anhalt",
+   "group": "regional",
+   "rank": 24,
+   "sources": [
+    {
+     "type": "hls",
+     "url": "https://mdrtvsahls.akamaized.net/hls/live/2016879/mdrtvsa/master.m3u8"
+    }
+   ],
+   "regions": [
+    "ST"
+   ]
+  },
+  {
+   "id": "mdr-th",
+   "name": "MDR Thüringen",
+   "group": "regional",
+   "rank": 25,
+   "sources": [
+    {
+     "type": "hls",
+     "url": "https://mdrtvthhls.akamaized.net/hls/live/2016880/mdrtvth/master.m3u8"
+    }
+   ],
+   "regions": [
+    "TH"
+   ]
+  },
+  {
+   "id": "ndr-nds",
+   "name": "NDR Niedersachsen",
+   "group": "regional",
+   "rank": 26,
+   "sources": [
+    {
+     "type": "hls",
+     "url": "https://mcdn.ndr.de/ndr/hls/ndr_fs/ndr_nds/master.m3u8"
+    }
+   ],
+   "regions": [
+    "NI",
+    "HB"
+   ]
+  },
+  {
+   "id": "ndr-sh",
+   "name": "NDR Schleswig-Holstein",
+   "group": "regional",
+   "rank": 27,
+   "sources": [
+    {
+     "type": "hls",
+     "url": "https://mcdn.ndr.de/ndr/hls/ndr_fs/ndr_sh/master.m3u8"
+    }
+   ],
+   "regions": [
+    "SH"
+   ]
+  },
+  {
+   "id": "ndr-hh",
+   "name": "NDR Hamburg",
+   "group": "regional",
+   "rank": 28,
+   "sources": [
+    {
+     "type": "hls",
+     "url": "https://mcdn.ndr.de/ndr/hls/ndr_fs/ndr_hh/master.m3u8"
+    }
+   ],
+   "regions": [
+    "HH"
+   ]
+  },
+  {
+   "id": "ndr-mv",
+   "name": "NDR Mecklenburg-Vorpommern",
+   "group": "regional",
+   "rank": 29,
+   "sources": [
+    {
+     "type": "hls",
+     "url": "https://mcdn.ndr.de/ndr/hls/ndr_fs/ndr_mv/master.m3u8"
+    }
+   ],
+   "regions": [
+    "MV"
+   ]
+  },
+  {
+   "id": "rbb-berlin",
+   "name": "rbb Berlin",
+   "group": "regional",
+   "rank": 30,
+   "sources": [
+    {
+     "type": "hls",
+     "url": "https://rbb-hls-berlin.akamaized.net/hls/live/2017824/rbb_berlin/master.m3u8"
+    }
+   ],
+   "regions": [
+    "BE"
+   ]
+  },
+  {
+   "id": "rbb-bb",
+   "name": "rbb Brandenburg",
+   "group": "regional",
+   "rank": 31,
+   "sources": [
+    {
+     "type": "hls",
+     "url": "https://rbb-hls-brandenburg.akamaized.net/hls/live/2017825/rbb_brandenburg/master.m3u8"
+    }
+   ],
+   "regions": [
+    "BB"
+   ]
+  },
+  {
+   "id": "sr",
+   "name": "SR Fernsehen",
+   "group": "regional",
+   "rank": 32,
+   "sources": [
+    {
+     "type": "hls",
+     "url": "https://srfs.akamaized.net/hls/live/689649/srfsgeo/index.m3u8"
+    }
+   ],
+   "regions": [
+    "SL"
+   ]
+  },
+  {
+   "id": "swr-bw",
+   "name": "SWR Baden-Württemberg",
+   "group": "regional",
+   "rank": 33,
+   "sources": [
+    {
+     "type": "hls",
+     "url": "https://swrbwd-hls.akamaized.net/hls/live/2018672/swrbwd/master.m3u8"
+    }
+   ],
+   "regions": [
+    "BW"
+   ]
+  },
+  {
+   "id": "swr-rp",
+   "name": "SWR Rheinland-Pfalz",
+   "group": "regional",
+   "rank": 34,
+   "sources": [
+    {
+     "type": "hls",
+     "url": "https://swrrpd-hls.akamaized.net/hls/live/2018676/swrrpd/master.m3u8"
+    }
+   ],
+   "regions": [
+    "RP"
+   ]
+  },
+  {
+   "id": "wdr",
+   "name": "WDR",
+   "group": "regional",
+   "rank": 35,
+   "sources": [
+    {
+     "type": "hls",
+     "url": "https://wdr-live.ard-mcdn.de/wdr/live/hls/de/master.m3u8"
+    }
+   ],
+   "regions": [
+    "NW"
+   ]
+  }
+ ]
+}

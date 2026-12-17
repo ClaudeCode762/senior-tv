@@ -1,0 +1,111 @@
+package main
+
+import (
+	"strings"
+	"testing"
+)
+
+const master = `#EXTM3U
+#EXT-X-STREAM-INF:BANDWIDTH=2147200,CODECS="avc1.4d401f,mp4a.40.2",RESOLUTION=640x360,AUDIO="a"
+360.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=8500800,RESOLUTION=1920x1080,AUDIO="a"
+1080.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=5491200,RESOLUTION=1280x720,AUDIO="a"
+720.m3u8
+`
+
+func TestPickBitrate(t *testing.T) {
+	vs := parseMaster(strings.NewReader(master))
+	if len(vs) != 3 {
+		t.Fatalf("variants: %d", len(vs))
+	}
+	if got := pickBitrate(vs, 720); got != 5491200 {
+		t.Errorf("720: %d", got)
+	}
+	if got := pickBitrate(vs, 240); got != 2147200 {
+		t.Errorf("fallback lowest: %d", got)
+	}
+}
+
+func testBase() *ChannelFile {
+	return &ChannelFile{Version: 1, Channels: []Channel{
+		{ID: "daserste", Name: "Das Erste", Group: "national", Rank: 1, Sources: []Source{{"hls", "u1"}}},
+		{ID: "zdf", Name: "ZDF", Group: "national", Rank: 2, Sources: []Source{{"hls", "u2"}}},
+		{ID: "3sat", Name: "3sat", Group: "national", Rank: 10, Sources: []Source{{"hls", "u3"}}},
+		{ID: "wdr", Name: "WDR", Group: "regional", Rank: 35, Regions: []string{"NW"}, Sources: []Source{{"hls", "u4"}}},
+		{ID: "hr", Name: "hr-fernsehen", Group: "regional", Rank: 22, Regions: []string{"HE"}, Sources: []Source{{"hls", "u5"}}},
+	}}
+}
+
+func TestDefaultOrderRegion(t *testing.T) {
+	cfg := defaultConfig()
+	cfg.Region = "NW"
+	base := testBase()
+	reconcile(base, cfg)
+	vis := visibleChannels(base, cfg)
+	var names []string
+	for _, c := range vis {
+		names = append(names, c.ID)
+	}
+	if strings.Join(names, ",") != "daserste,zdf,wdr,3sat" {
+		t.Fatalf("order: %v", names)
+	}
+}
+
+func TestReconcileNewChannelHidden(t *testing.T) {
+	cfg := defaultConfig()
+	base := testBase()
+	reconcile(base, cfg)
+	base.Channels = append(base.Channels, Channel{ID: "neu", Name: "Neu", Group: "national", Rank: 5, Sources: []Source{{"hls", "x"}}})
+	if !reconcile(base, cfg) {
+		t.Fatal("expected change")
+	}
+	for _, c := range visibleChannels(base, cfg) {
+		if c.ID == "neu" {
+			t.Fatal("new channel must be hidden")
+		}
+	}
+	if cfg.Order[len(cfg.Order)-1] != "neu" {
+		t.Fatal("new channel must be appended")
+	}
+}
+
+func TestSatImport(t *testing.T) {
+	m3u := `#EXTM3U
+#EXTINF:0,Das Erste HD
+rtsp://sat.ip/?src=1&freq=11494&pol=h&msys=dvbs2&sr=22000&pids=0,5100,5101,5102
+#EXTINF:0,RTL Television
+rtsp://sat.ip/?src=1&freq=12188&pol=h&msys=dvbs&sr=27500&pids=0,44,163,104
+#EXTINF:0,Bayern 3
+rtsp://sat.ip/?src=1&freq=12266&pol=h&msys=dvbs&sr=27500&pids=0,33
+`
+	cfg := defaultConfig()
+	base := testBase()
+	reconcile(base, cfg)
+	res := importSatIPM3U(parseM3U(strings.NewReader(m3u)), base, cfg, "192.168.1.5")
+	if len(res.Matched) != 1 || len(res.Added) != 1 || res.Skipped != 1 {
+		t.Fatalf("%+v", res)
+	}
+	if !strings.HasPrefix(cfg.SatIP.URLs["daserste"], "rtsp://192.168.1.5/") {
+		t.Fatalf("host not replaced: %s", cfg.SatIP.URLs["daserste"])
+	}
+	cfg.SatIP.Enabled = true
+	reconcile(base, cfg)
+	all := allChannels(base, cfg)
+	if all["daserste"].Sources[0].Type != "satip" {
+		t.Fatal("sat source must come first")
+	}
+	cfg.SourcePref["daserste"] = "ip"
+	if orderedSources(all["daserste"], cfg)[0].Type != "hls" {
+		t.Fatal("ip preference ignored")
+	}
+}
+
+func TestDefaultKeymap(t *testing.T) {
+	k := defaultKeymap()
+	for code, want := range map[string]string{"103": "next", "402": "next", "2": "1", "11": "0", "79": "1", "304": "info", "hat_down": "prev"} {
+		if k[code] != want {
+			t.Errorf("%s → %s, want %s", code, k[code], want)
+		}
+	}
+}

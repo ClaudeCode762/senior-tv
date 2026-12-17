@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Senior-TV</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Senior-TV</h1>
+  <div id="now" class="now">…</div>
+</header>
+
+<!-- Einrichtungsassistent (nur bis zum Abschluss sichtbar) -->
+<main id="wizard" hidden>
+  <section class="card" data-step="1">
+    <h2>Schritt 1 von 4: Internet</h2>
+    <div id="wiz-net"></div>
+    <div id="wiz-wifi" hidden>
+      <p>Wählen Sie Ihr WLAN:</p>
+      <button type="button" class="secondary" onclick="scanWifi('wiz-wifi-list')">WLAN suchen</button>
+      <div id="wiz-wifi-list" class="list"></div>
+    </div>
+    <div class="actions"><button type="button" onclick="wizNext()">Weiter</button></div>
+  </section>
+  <section class="card" data-step="2" hidden>
+    <h2>Schritt 2 von 4: Wohnort</h2>
+    <p>Damit der passende Regionalsender auf Platz 3 kommt.</p>
+    <label>Bundesland <select id="wiz-region"></select></label>
+    <div class="actions"><button type="button" class="secondary" onclick="wizBack()">Zurück</button><button type="button" onclick="wizNext()">Weiter</button></div>
+  </section>
+  <section class="card" data-step="3" hidden>
+    <h2>Schritt 3 von 4: Fernbedienung</h2>
+    <p>Erkannte Geräte: <span id="wiz-devices">–</span></p>
+    <p>Die üblichen Tasten (Pfeile, Programm +/−, Ziffern, OK) funktionieren meist sofort.
+       Probieren Sie es aus: Schaltet der Fernseher um? Falls nicht, können Sie die Tasten unter
+       „Fernbedienung“ anlernen.</p>
+    <div class="actions"><button type="button" class="secondary" onclick="wizBack()">Zurück</button><button type="button" onclick="wizNext()">Weiter</button></div>
+  </section>
+  <section class="card" data-step="4" hidden>
+    <h2>Schritt 4 von 4: Fertig</h2>
+    <p>Diese Einstellungen können Sie jederzeit unter <b id="wiz-url"></b> ändern
+       (Sender sortieren, Untertitel, Schriftgröße, SAT>IP-Receiver …).</p>
+    <div class="actions"><button type="button" class="secondary" onclick="wizBack()">Zurück</button><button type="button" onclick="wizFinish()">Einrichtung abschließen</button></div>
+  </section>
+</main>
+
+<!-- Einstellungen -->
+<main id="settings" hidden>
+  <nav id="tabs">
+    <button type="button" data-tab="sender" class="active">Sender</button>
+    <button type="button" data-tab="bild">Bild &amp; Ton</button>
+    <button type="button" data-tab="fb">Fernbedienung</button>
+    <button type="button" data-tab="sat">SAT&gt;IP</button>
+    <button type="button" data-tab="netz">Netzwerk</button>
+    <button type="button" data-tab="wartung">Wartung</button>
+  </nav>
+
+  <section class="card tab" id="tab-sender">
+    <h2>Sender</h2>
+    <p class="hint">Reihenfolge mit ▲▼ ändern. Haken entfernen = Sender wird übersprungen. ▶ zeigt den Sender sofort am Fernseher.</p>
+    <div id="channel-list" class="list"></div>
+    <div class="actions"><button type="button" onclick="saveChannels()">Reihenfolge speichern</button></div>
+    <h3>Startsender</h3>
+    <select id="start_channel" data-cfg></select>
+    <h3>Eigener Sender</h3>
+    <div class="row"><input id="extra-name" placeholder="Name"><input id="extra-url" placeholder="Stream-Adresse (https://…m3u8)"></div>
+    <div class="actions"><button type="button" class="secondary" onclick="addExtra()">Hinzufügen</button></div>
+  </section>
+
+  <section class="card tab" id="tab-bild" hidden>
+    <h2>Bild &amp; Ton</h2>
+    <label class="check"><input type="checkbox" id="subtitles" data-cfg> Untertitel einschalten (sofern der Sender sie anbietet)</label>
+    <label>Untertitelgröße <select id="sub_scale" data-cfg data-num>
+      <option value="1">normal</option><option value="1.3">groß</option><option value="1.6">sehr groß</option></select></label>
+    <label>Tonspur <select id="audio_pref" data-cfg>
+      <option value="normal">normal</option><option value="klare_sprache">Klare Sprache (wenn vorhanden)</option>
+      <option value="audiodeskription">Audiodeskription (wenn vorhanden)</option></select></label>
+    <label>Größe der Einblendungen <select id="osd_scale" data-cfg data-num>
+      <option value="1">normal</option><option value="1.3">groß</option><option value="1.6">sehr groß</option></select></label>
+    <label>Einblenddauer Sendername <select id="osd_seconds" data-cfg data-num>
+      <option value="3">3 Sekunden</option><option value="5">5 Sekunden</option><option value="8">8 Sekunden</option></select></label>
+    <label class="check"><input type="checkbox" id="show_clock" data-cfg> Uhrzeit dauerhaft oben rechts anzeigen</label>
+    <label>Grundlautstärke <input type="range" id="volume" min="30" max="130" step="5" data-cfg data-num><output id="volume-out"></output></label>
+    <label>Bildqualität <select id="max_height" data-cfg data-num>
+      <option value="540">sparsam (540p)</option><option value="720">gut (720p, empfohlen)</option><option value="1080">beste (1080p, nur Pi Zero 2 / PC)</option></select></label>
+    <label>Automatisch ausschalten nach <select id="sleep_hours" data-cfg data-num>
+      <option value="0">nie</option><option value="3">3 Stunden ohne Tastendruck</option><option value="4">4 Stunden ohne Tastendruck</option><option value="6">6 Stunden ohne Tastendruck</option></select></label>
+    <h3>Je Sender</h3>
+    <p class="hint">Lautstärke-Ausgleich, Untertitel und Empfangsweg für einzelne Sender.</p>
+    <div id="per-channel" class="list"></div>
+  </section>
+
+  <section class="card tab" id="tab-fb" hidden>
+    <h2>Fernbedienung</h2>
+    <p>Erkannte Geräte: <span id="devices">–</span></p>
+    <label class="check"><input type="checkbox" id="direct_dial" data-cfg> Direktwahl mit Zifferntasten</label>
+    <label>Umschalten bei gedrückter Taste höchstens alle <select id="repeat_ms" data-cfg data-num>
+      <option value="300">0,3 s</option><option value="400">0,4 s</option><option value="700">0,7 s</option><option value="1000">1 s</option></select></label>
+    <h3>Tasten anlernen</h3>
+    <p class="hint">„Anlernen“ drücken, dann innerhalb von 20 Sekunden die gewünschte Taste auf der Fernbedienung.</p>
+    <div id="learn-list" class="list"></div>
+    <div class="actions"><button type="button" class="secondary" onclick="post('/api/keymap/reset',{}).then(load)">Standardbelegung wiederherstellen</button></div>
+  </section>
+
+  <section class="card tab" id="tab-sat" hidden>
+    <h2>SAT&gt;IP-Receiver</h2>
+    <p class="hint">Mit einem SAT&gt;IP-Receiver kommen die Öffentlich-rechtlichen in HD über Satellit, zusätzlich unverschlüsselte Privatsender (z. B. RTL, Sat.1, ProSieben in SD).</p>
+    <p>Status: <b id="sat-status">–</b></p>
+    <div class="actions"><button type="button" class="secondary" onclick="satDiscover()">Receiver im Netz suchen</button></div>
+    <div id="sat-found" class="list"></div>
+    <label>Adresse der Senderliste (M3U) am Receiver<input id="sat-url" placeholder="http://192.168.178.50/channels.m3u"></label>
+    <label>oder M3U-Datei hochladen <input type="file" id="sat-file" accept=".m3u,.m3u8,text/plain"></label>
+    <div class="actions"><button type="button" onclick="satImport()">Senderliste übernehmen</button>
+      <button type="button" class="danger" onclick="if(confirm('SAT>IP-Sender wirklich entfernen?'))post('/api/satip/clear',{}).then(load)">SAT&gt;IP entfernen</button></div>
+    <div id="sat-result"></div>
+  </section>
+
+  <section class="card tab" id="tab-netz" hidden>
+    <h2>Netzwerk</h2>
+    <div id="net-status"></div>
+    <div id="net-wifi" hidden>
+      <button type="button" class="secondary" onclick="scanWifi('wifi-list')">Anderes WLAN wählen</button>
+      <div id="wifi-list" class="list"></div>
+    </div>
+  </section>
+
+  <section class="card tab" id="tab-wartung" hidden>
+    <h2>Wartung</h2>
+    <label>Bundesland <select id="region" data-cfg></select></label>
+    <p class="hint">Achtung: Ein anderes Bundesland sortiert die Senderliste neu.</p>
+    <label>Senderlisten-Update (nachts automatisch)<input id="channels_url" data-cfg></label>
+    <div class="actions">
+      <button type="button" class="secondary" onclick="post('/api/update-channels',{}).then(r=>toast(r.message)).then(load)">Senderliste jetzt aktualisieren</button>
+      <a class="button secondary" href="/api/backup">Einstellungen sichern</a>
+      <label class="button secondary">Sicherung laden<input type="file" id="restore-file" accept=".json" hidden></label>
+    </div>
+    <div class="actions">
+      <button type="button" class="secondary" onclick="post('/api/system',{action:'restart-player'}).then(r=>toast(r.message))">Wiedergabe neu starten</button>
+      <button type="button" class="secondary" onclick="if(confirm('Gerät neu starten?'))post('/api/system',{action:'reboot'}).then(r=>toast(r.message))">Gerät neu starten</button>
+      <button type="button" class="danger" onclick="factoryReset()">Werkseinstellungen</button>
+    </div>
+    <h3>Ereignisse</h3>
+    <div id="log" class="log"></div>
+    <p class="hint">Version <span id="version"></span></p>
+  </section>
+</main>
+
+<div id="toast" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

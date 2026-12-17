@@ -1,0 +1,288 @@
+#!/bin/bash
+# Senior-TV installer: macht aus einer frischen Debian- oder Raspberry-Pi-OS-Installation
+# (Lite, ohne Desktop) ein Senior-TV-Gerät.
+#
+#   sudo ./install.sh                 # installieren / aktualisieren
+#   sudo ./install.sh --uninstall     # entfernen (Pakete bleiben)
+#
+# Optionen:
+#   --binary PATH      fertiges seniortv-Programm verwenden (sonst: dist/ oder aus Quellcode bauen)
+#   --platform P       pi | pc | vm   (Standard: automatisch)
+#   --hostname NAME    Gerätename im Netz (Standard: seniortv → http://seniortv.local)
+#   --keep-hostname    Hostname nicht ändern
+#   --no-start         Dienst nicht sofort starten (z. B. beim Image-Bau im chroot)
+#   --no-console-quiet Boot-Meldungen/Login auf dem Bildschirm nicht abschalten
+set -euo pipefail
+
+SRC="$(cd "$(dirname "$0")" && pwd)"
+BINARY=""
+PLATFORM=""
+HOSTNAME_NEW="seniortv"
+KEEP_HOSTNAME=0
+START=1
+QUIET=1
+UNINSTALL=0
+GO_VERSION="1.24.7"
+
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--binary) BINARY="$2"; shift ;;
+	--platform) PLATFORM="$2"; shift ;;
+	--hostname) HOSTNAME_NEW="$2"; shift ;;
+	--keep-hostname) KEEP_HOSTNAME=1 ;;
+	--no-start) START=0 ;;
+	--no-console-quiet) QUIET=0 ;;
+	--uninstall) UNINSTALL=1 ;;
+	-h | --help) sed -n '2,16p' "$0"; exit 0 ;;
+	*) echo "Unbekannte Option: $1" >&2; exit 1 ;;
+	esac
+	shift
+done
+
+log() { printf '\033[1m==> %s\033[0m\n' "$*"; }
+die() { printf 'Fehler: %s\n' "$*" >&2; exit 1; }
+
+[ "$(id -u)" = 0 ] || die "bitte mit sudo ausführen"
+command -v apt-get >/dev/null || die "nur für Debian/Raspberry Pi OS"
+
+in_chroot() { [ "$(stat -c %d:%i /)" != "$(stat -c %d:%i /proc/1/root/. 2>/dev/null || echo x)" ]; }
+
+if [ "$UNINSTALL" = 1 ]; then
+	log "Entferne Senior-TV"
+	systemctl disable --now seniortv.service 2>/dev/null || true
+	rm -f /etc/systemd/system/seniortv.service /usr/local/bin/seniortv
+	rm -rf /usr/share/seniortv /etc/seniortv
+	rm -f /etc/polkit-1/rules.d/50-seniortv.rules /etc/NetworkManager/dnsmasq-shared.d/seniortv.conf
+	rm -f /etc/systemd/system.conf.d/seniortv-watchdog.conf
+	nmcli con delete SeniorTV-Einrichtung 2>/dev/null || true
+	systemctl enable getty@tty1.service 2>/dev/null || true
+	systemctl daemon-reload
+	echo "Einstellungen liegen noch in /var/lib/seniortv (bei Bedarf löschen)."
+	exit 0
+fi
+
+ARCH="$(dpkg --print-architecture)"
+case "$ARCH" in
+amd64) GOARCH=amd64; GOARM="" ;;
+arm64) GOARCH=arm64; GOARM="" ;;
+armhf | armel) GOARCH=arm; GOARM=6 ;; # ARMv6 läuft auf allen Raspberry Pis
+*) die "Architektur $ARCH wird nicht unterstützt" ;;
+esac
+
+if [ -z "$PLATFORM" ]; then
+	if grep -qi raspberry /proc/device-tree/model 2>/dev/null || [ -f /boot/firmware/config.txt ]; then
+		PLATFORM=pi
+	elif systemd-detect-virt -q 2>/dev/null; then
+		PLATFORM=vm
+	else
+		PLATFORM=pc
+	fi
+fi
+log "Plattform: $PLATFORM ($ARCH)"
+
+# ---------------------------------------------------------------- Pakete
+log "Installiere Pakete"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -q
+PKGS="mpv network-manager dnsmasq-base avahi-daemon libnss-mdns fonts-dejavu-core ca-certificates curl alsa-utils dbus"
+apt-cache show polkitd >/dev/null 2>&1 && PKGS="$PKGS polkitd" || PKGS="$PKGS policykit-1"
+# shellcheck disable=SC2086
+apt-get install -y -q --no-install-recommends $PKGS
+
+# ---------------------------------------------------------------- Programm
+if [ -z "$BINARY" ] && [ -x "$SRC/dist/seniortv-linux-$GOARCH${GOARM:+v$GOARM}" ]; then
+	BINARY="$SRC/dist/seniortv-linux-$GOARCH${GOARM:+v$GOARM}"
+fi
+if [ -z "$BINARY" ]; then
+	log "Baue seniortv aus dem Quellcode"
+	GO=""
+	if command -v go >/dev/null && go version | grep -Eq 'go1\.(2[1-9]|[3-9][0-9])'; then
+		GO=go
+	else
+		TMPGO="$(mktemp -d)"
+		trap 'rm -rf "$TMPGO"' EXIT
+		case "$GOARCH" in arm) GOTAR=armv6l ;; *) GOTAR=$GOARCH ;; esac
+		log "Lade Go $GO_VERSION herunter (nur für den Bau, wird danach gelöscht)"
+		curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-${GOTAR}.tar.gz" | tar -xz -C "$TMPGO"
+		GO="$TMPGO/go/bin/go"
+	fi
+	VERSION="$(git -C "$SRC" describe --always --dirty 2>/dev/null || echo local)"
+	(cd "$SRC/controller" && CGO_ENABLED=0 GOOS=linux GOARCH=$GOARCH GOARM=$GOARM GOCACHE="${TMPGO:-/tmp}/gocache" \
+		"$GO" build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "$SRC/controller/seniortv.bin" .)
+	BINARY="$SRC/controller/seniortv.bin"
+fi
+install -m 0755 "$BINARY" /usr/local/bin/seniortv
+install -d /usr/share/seniortv /etc/seniortv
+install -m 0644 "$SRC/channels/channels.json" /usr/share/seniortv/channels.json
+
+# ---------------------------------------------------------------- Benutzer
+log "Lege Benutzer seniortv an"
+id seniortv >/dev/null 2>&1 || useradd --system --home-dir /var/lib/seniortv --shell /usr/sbin/nologin seniortv
+for g in video render input audio netdev; do
+	getent group "$g" >/dev/null && usermod -aG "$g" seniortv
+done
+install -d -o seniortv -g seniortv -m 0755 /var/lib/seniortv
+
+# ---------------------------------------------------------------- mpv-Profil je Plattform
+log "Schreibe Wiedergabe-Einstellungen"
+case "$PLATFORM" in
+pi)
+	cat >/etc/seniortv/mpv.conf <<'EOF'
+# Raspberry Pi: Hardware-Decoder (V4L2 M2M), Ausgabe direkt per DRM/KMS.
+# Bildschirm auf 720p stellen: weniger Rechenaufwand, der Fernseher skaliert hoch.
+vo=gpu
+gpu-context=drm
+hwdec=v4l2m2m-copy
+drm-mode=1280x720
+ao=alsa
+video-sync=audio
+# Falls das Bild ruckelt oder schwarz bleibt, ausprobieren:
+# vo=drm
+# hwdec=no
+EOF
+	;;
+vm)
+	cat >/etc/seniortv/mpv.conf <<'EOF'
+# Virtuelle Maschine (VirtualBox/QEMU): Software-Dekodierung, Ausgabe per DRM ohne 3D.
+vo=drm
+hwdec=no
+ao=alsa
+EOF
+	;;
+*)
+	cat >/etc/seniortv/mpv.conf <<'EOF'
+# PC/Mini-PC: automatische Hardware-Dekodierung, Ausgabe per DRM/KMS.
+vo=gpu
+gpu-context=drm
+hwdec=auto-safe
+ao=alsa
+EOF
+	;;
+esac
+
+# ---------------------------------------------------------------- Dienst
+cat >/etc/systemd/system/seniortv.service <<'EOF'
+[Unit]
+Description=Senior-TV
+After=systemd-user-sessions.service network.target sound.target
+Wants=network.target
+
+[Service]
+User=seniortv
+Group=seniortv
+SupplementaryGroups=video render input audio
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+RuntimeDirectory=seniortv
+ExecStart=/usr/local/bin/seniortv
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+# Hardware-Watchdog: hängt das System, startet es neu (Pi: bcm2835_wdt)
+install -d /etc/systemd/system.conf.d
+cat >/etc/systemd/system.conf.d/seniortv-watchdog.conf <<'EOF'
+[Manager]
+RuntimeWatchdogSec=15
+RebootWatchdogSec=2min
+EOF
+
+# ---------------------------------------------------------------- Rechte für WLAN/Neustart
+install -d /etc/polkit-1/rules.d
+cat >/etc/polkit-1/rules.d/50-seniortv.rules <<'EOF'
+// Senior-TV darf WLAN einrichten und das Gerät neu starten.
+polkit.addRule(function(action, subject) {
+    if (subject.user == "seniortv" &&
+        (action.id.indexOf("org.freedesktop.NetworkManager.") == 0 ||
+         action.id == "org.freedesktop.login1.reboot" ||
+         action.id == "org.freedesktop.login1.reboot-multiple-sessions")) {
+        return polkit.Result.YES;
+    }
+});
+EOF
+
+# ---------------------------------------------------------------- Netzwerk
+log "Richte Netzwerk ein (NetworkManager, Einrichtungs-WLAN, seniortv.local)"
+# Ethernet ohne eigene Konfiguration übernimmt NetworkManager
+if [ -f /etc/NetworkManager/NetworkManager.conf ] && ! grep -q '^\[ifupdown\]' /etc/NetworkManager/NetworkManager.conf; then
+	printf '\n[ifupdown]\nmanaged=false\n' >>/etc/NetworkManager/NetworkManager.conf
+fi
+# Captive Portal: im Einrichtungs-WLAN zeigen alle Namen auf das Gerät
+install -d /etc/NetworkManager/dnsmasq-shared.d
+echo 'address=/#/10.42.0.1' >/etc/NetworkManager/dnsmasq-shared.d/seniortv.conf
+# offenes Einrichtungs-WLAN (nur aktiv, solange kein Netz vorhanden ist)
+CON=/etc/NetworkManager/system-connections/SeniorTV-Einrichtung.nmconnection
+cat >"$CON" <<'EOF'
+[connection]
+id=SeniorTV-Einrichtung
+type=wifi
+autoconnect=false
+
+[wifi]
+mode=ap
+ssid=SeniorTV-Einrichtung
+band=bg
+
+[ipv4]
+method=shared
+address1=10.42.0.1/24
+
+[ipv6]
+method=disabled
+EOF
+chmod 600 "$CON"
+# WLAN-Land setzen (sonst bleibt WLAN auf dem Pi gesperrt)
+if [ "$PLATFORM" = pi ] && command -v raspi-config >/dev/null; then
+	raspi-config nonint do_wifi_country DE || true
+fi
+
+if [ "$KEEP_HOSTNAME" = 0 ]; then
+	echo "$HOSTNAME_NEW" >/etc/hostname
+	if grep -q '^127.0.1.1' /etc/hosts; then
+		sed -i "s/^127.0.1.1.*/127.0.1.1\t$HOSTNAME_NEW/" /etc/hosts
+	else
+		printf '127.0.1.1\t%s\n' "$HOSTNAME_NEW" >>/etc/hosts
+	fi
+	in_chroot || hostnamectl set-hostname "$HOSTNAME_NEW" 2>/dev/null || true
+fi
+
+# ---------------------------------------------------------------- Bildschirm ruhig stellen
+if [ "$QUIET" = 1 ]; then
+	log "Schalte Login und Boot-Meldungen auf dem Fernseher ab"
+	systemctl disable getty@tty1.service 2>/dev/null || true
+	systemctl mask getty@tty1.service 2>/dev/null || true
+	EXTRA="quiet loglevel=3 vt.global_cursor_default=0 consoleblank=0"
+	if [ -f /boot/firmware/cmdline.txt ] || [ -f /boot/cmdline.txt ]; then
+		CMD=/boot/firmware/cmdline.txt; [ -f "$CMD" ] || CMD=/boot/cmdline.txt
+		for opt in $EXTRA; do grep -qw "${opt%%=*}" "$CMD" || sed -i "1s/\$/ $opt/" "$CMD"; done
+		sed -i '1s/console=tty1/console=tty3/' "$CMD"
+	elif [ -f /etc/default/grub ]; then
+		grep -q 'vt.global_cursor_default' /etc/default/grub ||
+			sed -i "s/^GRUB_CMDLINE_LINUX_DEFAULT=\"\(.*\)\"/GRUB_CMDLINE_LINUX_DEFAULT=\"\1 $EXTRA\"/" /etc/default/grub
+		sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=0/' /etc/default/grub
+		command -v update-grub >/dev/null && ! in_chroot && update-grub || true
+	fi
+fi
+
+# ---------------------------------------------------------------- Raspberry Pi
+if [ "$PLATFORM" = pi ]; then
+	CFG=/boot/firmware/config.txt; [ -f "$CFG" ] || CFG=/boot/config.txt
+	if [ -f "$CFG" ]; then
+		grep -q '^dtoverlay=vc4-kms-v3d' "$CFG" || echo 'dtoverlay=vc4-kms-v3d' >>"$CFG"
+		grep -q '^disable_splash=' "$CFG" || echo 'disable_splash=1' >>"$CFG"
+		grep -q '^hdmi_force_hotplug=' "$CFG" || echo 'hdmi_force_hotplug=1' >>"$CFG"
+	fi
+fi
+
+systemctl daemon-reload 2>/dev/null || true
+systemctl enable seniortv.service NetworkManager.service avahi-daemon.service 2>/dev/null || true
+if [ "$START" = 1 ] && ! in_chroot; then
+	systemctl restart NetworkManager avahi-daemon 2>/dev/null || true
+	systemctl restart seniortv.service
+fi
+
+log "Fertig."
+echo "Webinterface: http://$HOSTNAME_NEW.local  (oder http://<IP-Adresse>)"
+[ "$START" = 1 ] && ! in_chroot && echo "Ein Neustart wird empfohlen: sudo reboot" || true
