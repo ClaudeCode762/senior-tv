@@ -293,10 +293,14 @@ func (app *App) showSetupQR(st NetStatus) {
 	if ip == "" || ip == "?" {
 		url = "http://" + app.hostname + ".local/"
 	}
+	lines := []string{"oder im Browser öffnen: " + strings.TrimSuffix(url, "/")}
+	if !app.isApp() { // Fire TV: kein mDNS-Name
+		lines = append(lines, "bzw. http://"+app.hostname+".local")
+	}
 	app.tv.SetSetup(&SetupInfo{
 		Title: "Willkommen! Bitte einmal einrichten",
 		QRs:   []QRItem{{"Mit dem Handy scannen", url}},
-		Lines: []string{"oder im Browser öffnen: " + strings.TrimSuffix(url, "/"), "bzw. http://" + app.hostname + ".local"},
+		Lines: lines,
 	})
 }
 

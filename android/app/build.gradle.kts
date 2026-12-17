@@ -29,7 +29,11 @@ android {
         targetSdk = 28       // ältere Regeln für Hintergrundstart (Autostart beim Einschalten)
         versionCode = versionCodeProp
         versionName = versionNameProp
-        ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
+        ndk {
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+            // nur zum Testen im Emulator: -PextraAbi=x86
+            (project.findProperty("extraAbi") as String?)?.let { abiFilters += it }
+        }
     }
 
     signingConfigs {

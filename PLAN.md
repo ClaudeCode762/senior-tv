@@ -240,3 +240,12 @@ Noch offen bzw. nicht auf echter Hardware getestet:
 - Ein/Aus-Taste (KEY_POWER/SLEEP/WAKEUP/POWER2): systemd-logind ignoriert sie (`/etc/systemd/logind.conf.d/50-seniortv.conf`), Senior-TV schaltet damit nur den Fernseher per CEC (Standby / Image View On + Active Source). Config v3 ergänzt die Belegung.
 - FRITZ!Box Cable: Erkennung per SSDP (Name/DVBC), Import von `/dvbc/tvhd.m3u` + `tvsd.m3u` (HD zuerst). Neuer Import ersetzt alte Adressen.
 - Updates: `seniortv-update.service` (root, oneshot) lädt das neueste GitHub-Release, prüft SHA256SUMS, testet `-version`, installiert, Rückfall bei Fehlstart. Webinterface startet den Dienst per polkit (nur diese Unit, nur „start“).
+
+### Fire-TV-App (android/)
+- Kotlin, minSdk 21 (Stick 1. Gen), ExoPlayer/Media3 1.8 (letzte Version mit API 21). libmpv-Android scheidet aus (minSdk 26).
+- Go-Controller läuft unverändert als `libseniortv.so` (linux/arm, arm64) im App-Prozess; `-app-player` statt mpv, gleiches JSON-Protokoll; Overlays als strukturierte Daten (`osd`) → native Views, QR per ZXing.
+- Tasten: Android-Keycodes „a<code>“ → Controller-Keymap (config v4).
+- DNS über `-dns` (LinkProperties), IP für den QR-Code per UDP-Trick, Webinterface auf 8080.
+- Updates: Controller prüft Release, App lädt `seniortv-firetv.apk` und öffnet den Installer.
+- Getestet: Emulator Android 5.1 (x86, Software-Emulation): Start, Verbindung, QR, Wiedergabe HLS, Tasten, Banner.
+- Offen: echte Sticks; alte Zertifikatsspeicher (Fire OS 5) bei HTTPS-Streams; Autostart unter Fire OS 8; Webinterface-Bereiche ohne Wirkung ausblenden.

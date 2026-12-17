@@ -30,6 +30,21 @@ Basis: Raspberry Pi OS Lite (Trixie), 32 bzw. 64 Bit. Am Pi 4/5 das Kabel in den
 Pi 5 hat keinen H.264-Hardware-Decoder; er dekodiert per CPU, das reicht problemlos.
 Selbst bauen: `make pi` bzw. `sudo PI_ARCH=arm64 ./image/build-pi.sh` (Linux, root, `qemu-user-static`).
 
+## Fire TV Stick (App)
+
+Für alle Fire-TV-Sticks mit Fire OS 5–8 (1. Generation bis 4K Max). Nicht für Geräte mit Vega OS.
+
+1. Am Stick: Einstellungen → Mein Fire TV → Entwickleroptionen → „Apps unbekannter Herkunft“ (bzw. für „Downloader“) erlauben.
+   Fehlen die Entwickleroptionen: unter „Info“ 7× auf den Gerätenamen klicken.
+2. App **Downloader** installieren, darin die Adresse der Datei `seniortv-firetv.apk` aus dem neuesten Release eingeben, installieren.
+3. Senior-TV öffnen: QR-Code scannen, Einrichtung im Handy-Browser (Port 8080).
+
+- Fernbedienung: ▲▼ Sender, ◀▶ Lautstärke, OK Sendername, Zurück letzter Sender, Ziffern (falls vorhanden). Lautstärke/Ein-Aus regelt Fire TV selbst.
+- Startet nach dem Einschalten automatisch (bei Fire OS 8 evtl. nicht – dann einmal antippen).
+- Updates: Webinterface → Wartung → Update installieren, am Fernseher mit OK bestätigen.
+- WLAN, Bluetooth und HDMI-CEC regelt Fire OS; die entsprechenden Punkte im Webinterface haben dort keine Wirkung.
+- Für Updates über den Knopf muss jede APK mit demselben Schlüssel signiert sein: Secret `ANDROID_KEYSTORE_B64` im Repository (Passwort `seniortv`).
+
 ## Installation auf Debian / Raspberry Pi OS
 
 Voraussetzung: frisches **Raspberry Pi OS Lite** (Bookworm/Trixie) oder **Debian 12/13** ohne Desktop, mit Internet.
