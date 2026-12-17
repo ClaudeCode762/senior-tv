@@ -245,8 +245,38 @@ func (p *StreamProxy) URL(rtspURL string) string {
 	return "http://" + p.Addr + "/satip?u=" + url.QueryEscape(rtspURL)
 }
 
+// HLSURL: reduced master playlist (one variant, one audio track) for the player.
+func (p *StreamProxy) HLSURL(master string, maxHeight int, audioPref string) string {
+	return "http://" + p.Addr + "/hls.m3u8?u=" + url.QueryEscape(master) +
+		"&h=" + strconv.Itoa(maxHeight) + "&a=" + url.QueryEscape(audioPref)
+}
+
 func (p *StreamProxy) Run() {
 	mux := http.NewServeMux()
+	mux.HandleFunc("/hls.m3u8", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		master := q.Get("u")
+		if !strings.HasPrefix(master, "http://") && !strings.HasPrefix(master, "https://") {
+			http.Error(w, "bad url", http.StatusBadRequest)
+			return
+		}
+		h, _ := strconv.Atoi(q.Get("h"))
+		if h <= 0 {
+			h = 720
+		}
+		body, base, err := fetchMaster(r.Context(), master)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		out, ok := reduceMaster(body, base, h, q.Get("a"))
+		if !ok { // unbekanntes Format: Original mit absoluten Adressen weiterreichen
+			http.Redirect(w, r, master, http.StatusFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+		_, _ = io.WriteString(w, out)
+	})
 	mux.HandleFunc("/satip", func(w http.ResponseWriter, r *http.Request) {
 		target := r.URL.Query().Get("u")
 		p.mu.Lock()

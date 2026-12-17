@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -363,5 +364,32 @@ func TestResolveHLSDirect(t *testing.T) {
 	br, direct = resolveHLS(context.Background(), srv.URL+"/sep/master.m3u8", 720)
 	if br != 3000000 || direct != "" {
 		t.Fatalf("separate audio must keep master: %d %q", br, direct)
+	}
+}
+
+func TestReduceMaster(t *testing.T) {
+	master := `#EXTM3U
+#EXT-X-VERSION:4
+#EXT-X-MEDIA:TYPE=AUDIO,LANGUAGE="de",NAME="Deutsch",AUTOSELECT=YES,DEFAULT=YES,GROUP-ID="program_audio",URI="masteraudio1.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,LANGUAGE="de",NAME="Klare Sprache",AUTOSELECT=YES,DEFAULT=NO,GROUP-ID="program_audio",URI="masteraudio2.m3u8"
+#EXT-X-MEDIA:TYPE=SUBTITLES,NAME="Deutsch",DEFAULT=YES,GROUP-ID="subs",URI="mastersubs.m3u8"
+#EXT-X-STREAM-INF:BANDWIDTH=2147200,CODECS="avc1.4d401f,mp4a.40.2",RESOLUTION=640x360,AUDIO="program_audio",SUBTITLES="subs"
+master360p1200.m3u8
+#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=1003200,RESOLUTION=640x360,URI="i.m3u8"
+#EXT-X-STREAM-INF:BANDWIDTH=8500800,CODECS="avc1.64002a,mp4a.40.2",RESOLUTION=1920x1080,AUDIO="program_audio",SUBTITLES="subs"
+master1080p5000.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=5491200,CODECS="avc1.640020,mp4a.40.2",RESOLUTION=1280x720,FRAME-RATE=50.000,AUDIO="program_audio",SUBTITLES="subs"
+master720p3200.m3u8
+`
+	base, _ := url.Parse("https://cdn.example/live/de/master.m3u8")
+	out, ok := reduceMaster(master, base, 720, "normal")
+	if !ok || !strings.Contains(out, "https://cdn.example/live/de/master720p3200.m3u8") ||
+		!strings.Contains(out, `URI="https://cdn.example/live/de/masteraudio1.m3u8"`) ||
+		strings.Contains(out, "1080") || strings.Contains(out, "subs") || strings.Contains(out, "audio2") {
+		t.Fatalf("normal:\n%s", out)
+	}
+	out, _ = reduceMaster(master, base, 720, "klare_sprache")
+	if !strings.Contains(out, "masteraudio2.m3u8") || strings.Contains(out, "masteraudio1") {
+		t.Fatalf("klare sprache:\n%s", out)
 	}
 }

@@ -200,6 +200,7 @@ func (tv *TV) loadSourceLocked() {
 	tv.lastPos = -1
 	tv.applyChannelSettingsLocked()
 	maxH := tv.cfg.MaxHeight
+	audioPref := tv.cfg.AudioPref
 	go func() {
 		target := src.URL
 		bitrate := "max"
@@ -213,8 +214,12 @@ func (tv *TV) loadSourceLocked() {
 			if br > 0 {
 				bitrate = strconv.Itoa(br)
 			}
-			if direct != "" {
-				target = direct
+			switch {
+			case direct != "":
+				target = direct // Ton im Video: Variante direkt
+			case br > 0 && tv.proxy != nil:
+				// getrennter Ton: verkleinerte Playlist (eine Qualität, eine Tonspur)
+				target = tv.proxy.HLSURL(src.URL, maxH, audioPref)
 			}
 		}
 		tv.mu.Lock()

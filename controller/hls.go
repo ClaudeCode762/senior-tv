@@ -3,8 +3,10 @@ package main
 import (
 	"bufio"
 	"context"
+	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -121,6 +123,129 @@ func pickBitrate(vs []hlsVariant, maxHeight int) int {
 func resolveHLSBitrate(ctx context.Context, url string, maxHeight int) int {
 	br, _ := resolveHLS(ctx, url, maxHeight)
 	return br
+}
+
+// reduceMaster rewrites a master playlist to just the variant for maxHeight
+// and one audio rendition (chosen by pref), with absolute URLs. The player
+// then opens two playlists instead of every variant, audio and subtitle
+// playlist – a big difference on a Raspberry Pi Zero.
+func reduceMaster(body string, base *url.URL, maxHeight int, pref string) (string, bool) {
+	m := parseMasterFull(strings.NewReader(body))
+	br := pickBitrate(m.Variants, maxHeight)
+	if br == 0 {
+		return "", false
+	}
+	abs := func(u string) string {
+		if r, err := base.Parse(u); err == nil {
+			return r.String()
+		}
+		return u
+	}
+	var want []string
+	switch pref {
+	case "klare_sprache":
+		want = []string{"klare sprache", "qks"}
+	case "audiodeskription":
+		want = []string{"audiodeskription", "audio description", "qad"}
+	}
+	type media struct{ attrs map[string]string }
+	var audio []media
+	lines := strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n")
+	var variantLine, variantURI string
+	for i := 0; i < len(lines); i++ {
+		l := strings.TrimSpace(lines[i])
+		switch {
+		case strings.HasPrefix(l, "#EXT-X-MEDIA:"):
+			a := parseAttrs(strings.TrimPrefix(l, "#EXT-X-MEDIA:"))
+			if a["TYPE"] == "AUDIO" && a["URI"] != "" {
+				audio = append(audio, media{a})
+			}
+		case strings.HasPrefix(l, "#EXT-X-STREAM-INF:") && variantLine == "":
+			a := parseAttrs(strings.TrimPrefix(l, "#EXT-X-STREAM-INF:"))
+			if bw, _ := strconv.Atoi(a["BANDWIDTH"]); bw == br {
+				for j := i + 1; j < len(lines); j++ {
+					n := strings.TrimSpace(lines[j])
+					if n != "" && !strings.HasPrefix(n, "#") {
+						variantLine, variantURI = a2line(a), abs(n)
+						break
+					}
+				}
+			}
+		}
+	}
+	if variantLine == "" {
+		return "", false
+	}
+	group := parseAttrs(strings.TrimPrefix(variantLine, "#EXT-X-STREAM-INF:"))["AUDIO"]
+	var pick map[string]string
+	for _, a := range audio {
+		if group != "" && a.attrs["GROUP-ID"] != group {
+			continue
+		}
+		name := strings.ToLower(a.attrs["NAME"] + " " + a.attrs["LANGUAGE"])
+		for _, w := range want {
+			if strings.Contains(name, w) {
+				pick = a.attrs
+			}
+		}
+		if pick == nil && a.attrs["DEFAULT"] == "YES" {
+			pick = a.attrs
+		}
+	}
+	if pick == nil {
+		for _, a := range audio {
+			if group == "" || a.attrs["GROUP-ID"] == group {
+				pick = a.attrs
+				break
+			}
+		}
+	}
+	var b strings.Builder
+	b.WriteString("#EXTM3U\n#EXT-X-VERSION:4\n#EXT-X-INDEPENDENT-SEGMENTS\n")
+	if pick != nil {
+		b.WriteString(fmt.Sprintf("#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=%q,NAME=%q,LANGUAGE=%q,DEFAULT=YES,AUTOSELECT=YES,URI=%q\n",
+			pick["GROUP-ID"], pick["NAME"], pick["LANGUAGE"], abs(pick["URI"])))
+	}
+	b.WriteString(variantLine + "\n" + variantURI + "\n")
+	return b.String(), true
+}
+
+// a2line rebuilds an EXT-X-STREAM-INF line without subtitle/closed-caption groups.
+func a2line(a map[string]string) string {
+	keys := []string{"BANDWIDTH", "AVERAGE-BANDWIDTH", "CODECS", "RESOLUTION", "FRAME-RATE", "AUDIO"}
+	quoted := map[string]bool{"CODECS": true, "AUDIO": true}
+	var parts []string
+	for _, k := range keys {
+		v, ok := a[k]
+		if !ok {
+			continue
+		}
+		if quoted[k] {
+			v = strconv.Quote(v)
+		}
+		parts = append(parts, k+"="+v)
+	}
+	return "#EXT-X-STREAM-INF:" + strings.Join(parts, ",")
+}
+
+// fetchMaster loads a master playlist; returns body and final URL.
+func fetchMaster(ctx context.Context, rawURL string) (string, *url.URL, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return "", nil, err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	return string(b), resp.Request.URL, err
 }
 
 // resolveHLS picks the variant for maxHeight. If the audio is muxed into the
