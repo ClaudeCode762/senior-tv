@@ -1,0 +1,93 @@
+#EXTM3U
+# SAT>IP-Senderliste Astra 19,2° Ost (unverschlüsselte deutsche Sender)
+# Quelle der Frequenzen/PIDs: satindex.de, Stand 12/2026. Host "sat.ip" wird beim Import durch den Receiver ersetzt.
+#EXTINF:0,Das Erste
+rtsp://sat.ip/?src=1&freq=11494&pol=h&msys=dvbs2&mtype=8psk&sr=22000&pids=0,5100,5101,5102,5103,5106,5107,5104
+#EXTINF:0,ZDF
+rtsp://sat.ip/?src=1&freq=11362&pol=h&msys=dvbs2&mtype=8psk&sr=22000&pids=0,6100,6110,6120,6121,6122,6123,6130
+#EXTINF:0,3sat
+rtsp://sat.ip/?src=1&freq=11347&pol=v&msys=dvbs2&mtype=8psk&sr=22000&pids=0,6500,6510,6520,6521,6522,6523,6530
+#EXTINF:0,arte
+rtsp://sat.ip/?src=1&freq=11494&pol=h&msys=dvbs2&mtype=8psk&sr=22000&pids=0,5110,5111,5112,5113,5116,5117,5114
+#EXTINF:0,phoenix
+rtsp://sat.ip/?src=1&freq=11582&pol=h&msys=dvbs2&mtype=8psk&sr=22000&pids=0,5260,5261,5262,5263,5264
+#EXTINF:0,tagesschau24
+rtsp://sat.ip/?src=1&freq=11053&pol=h&msys=dvbs2&mtype=8psk&sr=22000&pids=0,5400,5401,5402,5403,5406,5407,5404
+#EXTINF:0,ONE
+rtsp://sat.ip/?src=1&freq=11053&pol=h&msys=dvbs2&mtype=8psk&sr=22000&pids=0,5410,5411,5412,5413,5416,5417,5414
+#EXTINF:0,ZDFneo
+rtsp://sat.ip/?src=1&freq=11362&pol=h&msys=dvbs2&mtype=8psk&sr=22000&pids=0,6300,6310,6320,6321,6322,6323,6330
+#EXTINF:0,ZDFinfo
+rtsp://sat.ip/?src=1&freq=11347&pol=v&msys=dvbs2&mtype=8psk&sr=22000&pids=0,6700,6710,6720,6721,6722,6723,6730
+#EXTINF:0,KiKA
+rtsp://sat.ip/?src=1&freq=11347&pol=v&msys=dvbs2&mtype=8psk&sr=22000&pids=0,6600,6610,6620,6621,6622,6623,6630
+#EXTINF:0,ARD alpha
+rtsp://sat.ip/?src=1&freq=11053&pol=h&msys=dvbs2&mtype=8psk&sr=22000&pids=0,5420,5421,5422,5423,5426,5427,5424
+#EXTINF:0,BR Fernsehen
+rtsp://sat.ip/?src=1&freq=11582&pol=h&msys=dvbs2&mtype=8psk&sr=22000&pids=0,5200,5201,5202,5203,5206,5207,5204
+#EXTINF:0,BR Fernsehen Nord
+rtsp://sat.ip/?src=1&freq=11582&pol=h&msys=dvbs2&mtype=8psk&sr=22000&pids=0,5210,5201,5202,5203,5206,5207,5204
+#EXTINF:0,hr-fernsehen
+rtsp://sat.ip/?src=1&freq=10891&pol=h&msys=dvbs2&mtype=8psk&sr=22000&pids=0,5350,5351,5352,5353,5356,5357,5354
+#EXTINF:0,MDR Sachsen
+rtsp://sat.ip/?src=1&freq=10891&pol=h&msys=dvbs2&mtype=8psk&sr=22000&pids=0,5320,5331,5332,5333,5336,5337,5334
+#EXTINF:0,MDR Sachsen-Anhalt
+rtsp://sat.ip/?src=1&freq=10891&pol=h&msys=dvbs2&mtype=8psk&sr=22000&pids=0,5330,5331,5332,5333,5336,5337,5334
+#EXTINF:0,MDR Thüringen
+rtsp://sat.ip/?src=1&freq=10891&pol=h&msys=dvbs2&mtype=8psk&sr=22000&pids=0,5340,5331,5332,5333,5336,5337,5334
+#EXTINF:0,NDR Niedersachsen
+rtsp://sat.ip/?src=1&freq=11582&pol=h&msys=dvbs2&mtype=8psk&sr=22000&pids=0,5220,5221,5222,5223,5226,5227,5224
+#EXTINF:0,NDR Schleswig-Holstein
+rtsp://sat.ip/?src=1&freq=11582&pol=h&msys=dvbs2&mtype=8psk&sr=22000&pids=0,5250,5221,5222,5223,5226,5227,5224
+#EXTINF:0,NDR Hamburg
+rtsp://sat.ip/?src=1&freq=11582&pol=h&msys=dvbs2&mtype=8psk&sr=22000&pids=0,5240,5221,5222,5223,5226,5227,5224
+#EXTINF:0,NDR Mecklenburg-Vorpommern
+rtsp://sat.ip/?src=1&freq=11582&pol=h&msys=dvbs2&mtype=8psk&sr=22000&pids=0,5230,5221,5222,5223,5226,5227,5224
+#EXTINF:0,rbb Berlin
+rtsp://sat.ip/?src=1&freq=10891&pol=h&msys=dvbs2&mtype=8psk&sr=22000&pids=0,5310,5311,5312,5313,5316,5317,5314
+#EXTINF:0,rbb Brandenburg
+rtsp://sat.ip/?src=1&freq=10891&pol=h&msys=dvbs2&mtype=8psk&sr=22000&pids=0,5300,5311,5312,5313,5316,5317,5314
+#EXTINF:0,SR Fernsehen
+rtsp://sat.ip/?src=1&freq=11053&pol=h&msys=dvbs2&mtype=8psk&sr=22000&pids=0,5430,5431,5432,5433,5436,5437,5434
+#EXTINF:0,SWR Baden-Württemberg
+rtsp://sat.ip/?src=1&freq=11494&pol=h&msys=dvbs2&mtype=8psk&sr=22000&pids=0,5120,5121,5122,5123,5126,5127,5124
+#EXTINF:0,SWR Rheinland-Pfalz
+rtsp://sat.ip/?src=1&freq=11494&pol=h&msys=dvbs2&mtype=8psk&sr=22000&pids=0,5130,5121,5122,5123,5126,5127,5134
+#EXTINF:0,WDR
+rtsp://sat.ip/?src=1&freq=11523&pol=h&msys=dvbs2&mtype=8psk&sr=22000&pids=0,100,101,102,103,106,107,104
+#EXTINF:0,RTL
+rtsp://sat.ip/?src=1&freq=12188&pol=h&msys=dvbs&sr=27500&pids=0,44,163,104,106,105
+#EXTINF:0,SAT.1
+rtsp://sat.ip/?src=1&freq=12545&pol=h&msys=dvbs&sr=22000&pids=0,96,255,256,259,32
+#EXTINF:0,ProSieben
+rtsp://sat.ip/?src=1&freq=12545&pol=h&msys=dvbs&sr=22000&pids=0,97,511,512,515,33
+#EXTINF:0,VOX
+rtsp://sat.ip/?src=1&freq=12188&pol=h&msys=dvbs&sr=27500&pids=0,47,167,136,71
+#EXTINF:0,kabel eins
+rtsp://sat.ip/?src=1&freq=12545&pol=h&msys=dvbs&sr=22000&pids=0,98,767,768,34
+#EXTINF:0,RTLZWEI
+rtsp://sat.ip/?src=1&freq=12188&pol=h&msys=dvbs&sr=27500&pids=0,46,166,128,68
+#EXTINF:0,SUPER RTL
+rtsp://sat.ip/?src=1&freq=12188&pol=h&msys=dvbs&sr=27500&pids=0,45,165,120,65
+#EXTINF:0,ntv
+rtsp://sat.ip/?src=1&freq=12188&pol=h&msys=dvbs&sr=27500&pids=0,48,169,73,77,80
+#EXTINF:0,WELT
+rtsp://sat.ip/?src=1&freq=12545&pol=h&msys=dvbs&sr=22000&pids=0,99,1023,1024
+#EXTINF:0,NITRO
+rtsp://sat.ip/?src=1&freq=12188&pol=h&msys=dvbs&sr=27500&pids=0,53,173,146,84
+#EXTINF:0,sixx
+rtsp://sat.ip/?src=1&freq=12545&pol=h&msys=dvbs&sr=22000&pids=0,102,1791,1792,38
+#EXTINF:0,SAT.1 Gold
+rtsp://sat.ip/?src=1&freq=12545&pol=h&msys=dvbs&sr=22000&pids=0,100,1279,1280,36
+#EXTINF:0,ProSieben MAXX
+rtsp://sat.ip/?src=1&freq=12545&pol=h&msys=dvbs&sr=22000&pids=0,101,1535,1536,37
+#EXTINF:0,RTLup
+rtsp://sat.ip/?src=1&freq=12188&pol=h&msys=dvbs&sr=27500&pids=0,41,168,137,70
+#EXTINF:0,kabel eins Doku
+rtsp://sat.ip/?src=1&freq=12545&pol=h&msys=dvbs&sr=22000&pids=0,105,2559,2560,41
+#EXTINF:0,DMAX
+rtsp://sat.ip/?src=1&freq=12480&pol=v&msys=dvbs&sr=27500&pids=0,108,3327,3328,44
+#EXTINF:0,TLC
+rtsp://sat.ip/?src=1&freq=12460&pol=h&msys=dvbs&sr=27500&pids=0,103,1535,1536,37
+#EXTINF:0,TELE 5
+rtsp://sat.ip/?src=1&freq=12480&pol=v&msys=dvbs&sr=27500&pids=0,99,1535,1536

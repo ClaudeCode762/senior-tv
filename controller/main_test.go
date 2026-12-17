@@ -157,3 +157,45 @@ func TestConfigMigrationV1(t *testing.T) {
 		t.Fatalf("migration failed: %+v", c)
 	}
 }
+
+func TestBuiltinAstraList(t *testing.T) {
+	cf, err := loadChannelFile("../channels/channels.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := defaultConfig()
+	reconcile(cf, cfg)
+	res := importSatIPM3U(parseM3U(strings.NewReader(builtinAstraM3U)), cf, cfg, "192.168.1.20")
+	// alle öffentlich-rechtlichen außer DW (nicht auf Sat) müssen zugeordnet werden
+	for _, c := range cf.Channels {
+		if c.ID == "dw" {
+			continue
+		}
+		u, ok := cfg.SatIP.URLs[c.ID]
+		if !ok {
+			t.Errorf("%s (%s) hat keine SAT>IP-Quelle", c.Name, c.ID)
+			continue
+		}
+		if !strings.HasPrefix(u, "rtsp://192.168.1.20/?src=1&freq=") {
+			t.Errorf("%s: %s", c.ID, u)
+		}
+	}
+	if len(res.Added) < 15 {
+		t.Errorf("Privatsender: %v", res.Added)
+	}
+}
+
+func TestUserSatipList(t *testing.T) {
+	m3u := "#EXTM3U\n#EXTINF:0,1. Das Erste HD\nsatip://192.168.178.97/?src=1&freq=11494&pol=h&msys=dvbs2&sr=22000&pids=0,17,18,5100,5101,5102,5104\n" +
+		"#EXTINF:0,6. Pro Sieben\nsatip://192.168.178.97/?src=1&freq=12545&pol=h&msys=dvbs&sr=22000&fec=56&pids=0,17,18,97,511,512,33\n"
+	cfg := defaultConfig()
+	base := testBase()
+	reconcile(base, cfg)
+	res := importSatIPM3U(parseM3U(strings.NewReader(m3u)), base, cfg, "10.0.0.5")
+	if len(res.Matched) != 1 || len(res.Added) != 1 || res.Added[0] != "Pro Sieben" {
+		t.Fatalf("%+v", res)
+	}
+	if !strings.HasPrefix(cfg.SatIP.URLs["daserste"], "rtsp://10.0.0.5/?src=1") {
+		t.Fatal(cfg.SatIP.URLs["daserste"])
+	}
+}

@@ -193,7 +193,7 @@ Umgesetzt und in einer VM (QEMU, EFI) getestet: Boot in ca. 30 s direkt ins Prog
 Noch offen bzw. nicht auf echter Hardware getestet:
 - Raspberry Pi (Hardware-Decoder, Leistung Zero W) → Meilenstein 1
 - HDMI-CEC (über `cec-ctl`): umgesetzt, aber ohne Hardware nicht getestet – TV-Fernbedienung schaltet um (Tasten anlernbar), TV aus → Wiedergabe stoppt, TV an → läuft weiter
-- SAT>IP mit echtem Receiver (Wiedergabe über `rtsp_flags=satip_raw`)
+- SAT>IP: eigener RTSP/RTP-Client + mitgelieferte Astra-19,2°-Liste (Daten: satindex.de), getestet mit simuliertem Receiver – nicht mit echtem Gerät (z. B. EyeTV Netstream 4Sat)
 - Einrichtungs-WLAN/Captive Portal (in der VM kein WLAN)
 - Read-only-Root mit eigener Datenpartition, A/B-Updates
 - Signatur der Senderliste (derzeit HTTPS von GitHub)

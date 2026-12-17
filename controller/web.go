@@ -310,14 +310,23 @@ func (app *App) apiSatImport(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Host    string `json:"host"`
 		Name    string `json:"name"`
-		URL     string `json:"url"`     // M3U-Adresse am Receiver
-		Content string `json:"content"` // oder hochgeladene M3U-Datei
+		URL     string `json:"url"`      // M3U-Adresse am Receiver
+		Content string `json:"content"`  // oder hochgeladene M3U-Datei
+		Builtin bool   `json:"builtin"`  // mitgelieferte Astra-19,2°-Liste
+		ShowNew bool   `json:"show_new"` // neue Sender (Privatsender) gleich einblenden
 	}
 	if err := readJSON(r, &in); err != nil {
 		httpErr(w, 400, "Ungültige Daten")
 		return
 	}
 	content := in.Content
+	if in.Builtin {
+		content = builtinAstraM3U
+		if in.Host == "" {
+			httpErr(w, 400, "Bitte zuerst den Receiver auswählen oder seine IP-Adresse eintragen")
+			return
+		}
+	}
 	if content == "" && in.URL != "" {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
@@ -350,6 +359,11 @@ func (app *App) apiSatImport(w http.ResponseWriter, r *http.Request) {
 			c.SatIP.Name = in.Name
 		}
 		res = importSatIPM3U(entries, app.tv.base, c, c.SatIP.Host)
+		if in.ShowNew {
+			// neue Sender direkt sichtbar ans Ende der Liste
+			c.Order = append(c.Order, res.AddedIDs...)
+			c.Known = append(c.Known, res.AddedIDs...)
+		}
 	})
 	if err != nil {
 		httpErr(w, 500, err.Error())

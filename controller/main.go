@@ -35,6 +35,7 @@ func main() {
 	listen := flag.String("listen", ":80", "Adresse des Webinterface")
 	mpvConf := flag.String("mpv-config", "/etc/seniortv/mpv.conf", "zusätzliche mpv-Optionen (eine pro Zeile)")
 	socket := flag.String("socket", "/run/seniortv/mpv.sock", "mpv-IPC-Socket")
+	satipProxy := flag.String("satip-proxy", "127.0.0.1:8554", "lokale Adresse für SAT>IP-Streams an mpv")
 	showVersion := flag.Bool("version", false, "Version ausgeben")
 	flag.Parse()
 	if *showVersion {
@@ -62,6 +63,8 @@ func main() {
 
 	app.mpv = NewMPV(*socket, readMPVArgs(*mpvConf))
 	app.tv = NewTV(app.mpv, app.store, cfg, base, app.log)
+	app.tv.proxy = &StreamProxy{Addr: *satipProxy}
+	go app.tv.proxy.Run()
 	app.log.Add("Senior-TV " + version + " gestartet")
 
 	go app.mpv.Run(app.tv.OnMPVStart)

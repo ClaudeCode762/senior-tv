@@ -48,6 +48,7 @@ type TV struct {
 	extra string      // extra status line (e.g. hotspot info)
 	setup *SetupInfo  // first-setup screen with QR codes (nil = hidden)
 	tvOff bool        // Fernseher per CEC ausgeschaltet
+	proxy *StreamProxy
 }
 
 func NewTV(m *MPV, store *Store, cfg *Config, base *ChannelFile, elog *EventLog) *TV {
@@ -184,12 +185,12 @@ func (tv *TV) loadSourceLocked() {
 	tv.applyChannelSettingsLocked()
 	maxH := tv.cfg.MaxHeight
 	go func() {
-		lavf := ""
+		target := src.URL
 		bitrate := "max"
 		switch src.Type {
 		case "satip":
-			if strings.HasPrefix(src.URL, "rtsp://") {
-				lavf = "rtsp_flags=satip_raw,rtsp_transport=udp"
+			if strings.HasPrefix(src.URL, "rtsp://") && tv.proxy != nil {
+				target = tv.proxy.URL(src.URL) // eigener SAT>IP-Client → lokaler HTTP-Stream
 			}
 		case "hls":
 			if br := resolveHLSBitrate(context.Background(), src.URL, maxH); br > 0 {
@@ -201,9 +202,8 @@ func (tv *TV) loadSourceLocked() {
 		if gen != tv.loadGen {
 			return // user switched meanwhile
 		}
-		_ = tv.mpv.Set("demuxer-lavf-o", lavf)
 		_ = tv.mpv.Set("hls-bitrate", bitrate)
-		if _, err := tv.mpv.Command("loadfile", src.URL, "replace"); err != nil {
+		if _, err := tv.mpv.Command("loadfile", target, "replace"); err != nil {
 			log.Printf("loadfile: %v", err)
 		}
 		// if nothing plays after 25 s, try the next source

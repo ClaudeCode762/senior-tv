@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	_ "embed"
 	"encoding/xml"
 	"io"
 	"net"
@@ -11,6 +12,11 @@ import (
 	"strings"
 	"time"
 )
+
+// Mitgelieferte Senderliste für Astra 19,2° Ost (Host "sat.ip" = Platzhalter).
+//
+//go:embed satip/astra-19.2e.m3u
+var builtinAstraM3U string
 
 type SatIPServer struct {
 	Host     string `json:"host"`
@@ -105,7 +111,7 @@ func parseM3U(r io.Reader) []M3UEntry {
 		switch {
 		case strings.HasPrefix(line, "#EXTINF"):
 			if i := strings.LastIndexByte(line, ','); i >= 0 {
-				name = strings.TrimSpace(line[i+1:])
+				name = stripNumbering(strings.TrimSpace(line[i+1:]))
 			}
 		case line == "" || strings.HasPrefix(line, "#"):
 		default:
@@ -118,11 +124,50 @@ func parseM3U(r io.Reader) []M3UEntry {
 	return out
 }
 
+// stripNumbering removes list numbers like "12. " in front of channel names.
+func stripNumbering(name string) string {
+	i := 0
+	for i < len(name) && name[i] >= '0' && name[i] <= '9' {
+		i++
+	}
+	if i > 0 && i < len(name) && (name[i] == '.' || name[i] == ')') {
+		return strings.TrimSpace(name[i+1:])
+	}
+	return name
+}
+
+// satipURL normalizes a SAT>IP URL: satip:// → rtsp://, host → given receiver.
+func satipURL(raw, host string) (string, bool) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return "", false
+	}
+	switch u.Scheme {
+	case "satip":
+		u.Scheme = "rtsp"
+	case "rtsp", "http":
+	default:
+		return "", false
+	}
+	if host != "" {
+		if p := u.Port(); p != "" && u.Scheme == "http" {
+			u.Host = net.JoinHostPort(host, p)
+		} else {
+			u.Host = host
+		}
+	}
+	if u.Host == "" || u.Host == "sat.ip" {
+		return "", false // Platzhalter ohne Receiver-Adresse
+	}
+	return u.String(), true
+}
+
 // ImportResult describes what an M3U import did.
 type ImportResult struct {
-	Matched []string `json:"matched"` // existing channels that got a SAT>IP source
-	Added   []string `json:"added"`   // new channels (e.g. private channels)
-	Skipped int      `json:"skipped"` // radio, duplicates, encrypted …
+	Matched  []string `json:"matched"` // existing channels that got a SAT>IP source
+	Added    []string `json:"added"`   // new channels (e.g. private channels)
+	Skipped  int      `json:"skipped"` // radio, duplicates, encrypted …
+	AddedIDs []string `json:"-"`
 }
 
 // importSatIPM3U assigns SAT>IP URLs to known channels by name; unknown TV channels
@@ -144,12 +189,9 @@ func importSatIPM3U(entries []M3UEntry, base *ChannelFile, cfg *Config, host str
 	if cfg.SatIP.URLs == nil {
 		cfg.SatIP.URLs = map[string]string{}
 	}
-	for _, e := range entries {
-		u := e.URL
-		if host != "" {
-			u = strings.ReplaceAll(u, "sat.ip", host) // some receivers export a placeholder host
-		}
-		if !strings.HasPrefix(u, "rtsp://") && !strings.HasPrefix(u, "http://") {
+	for i, e := range entries {
+		u, ok := satipURL(e.URL, host)
+		if !ok {
 			res.Skipped++
 			continue
 		}
@@ -174,7 +216,8 @@ func importSatIPM3U(entries []M3UEntry, base *ChannelFile, cfg *Config, host str
 		}
 		existingExtra[id] = true
 		byName[key] = id
-		cfg.ExtraChannels = append(cfg.ExtraChannels, Channel{ID: id, Name: e.Name, Group: "private", Rank: 200})
+		cfg.ExtraChannels = append(cfg.ExtraChannels, Channel{ID: id, Name: e.Name, Group: "private", Rank: 200 + i})
+		res.AddedIDs = append(res.AddedIDs, id)
 		cfg.SatIP.URLs[id] = u
 		res.Added = append(res.Added, e.Name)
 	}

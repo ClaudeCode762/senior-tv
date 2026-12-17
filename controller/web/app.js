@@ -208,6 +208,7 @@ function renderSat() {
   const s = S.config.satip;
   const n = Object.keys(s.urls || {}).length;
   $('sat-status').textContent = s.enabled ? `${s.name || s.host || 'Receiver'} – ${n} Sender` : 'nicht eingerichtet';
+  if (s.host && !$('sat-host').value) $('sat-host').value = s.host;
 }
 let satHost = '', satName = '';
 async function satDiscover() {
@@ -220,17 +221,20 @@ async function satDiscover() {
 }
 function satPick(host, name) {
   satHost = host; satName = name;
-  toast(`${name} ausgewählt. Jetzt die Senderliste laden: Adresse der M3U-Liste eintragen oder Datei hochladen (z. B. die Astra-19,2°-Liste von satip.info).`);
+  $('sat-host').value = host;
+  toast(`${name} ausgewählt – jetzt die Senderliste wählen.`);
 }
-async function satImport() {
+async function satImport(builtin) {
   let content = '';
   const f = $('sat-file').files[0];
-  if (f) content = await f.text();
-  let host = satHost;
+  if (!builtin && f) content = await f.text();
+  let host = $('sat-host').value.trim() || satHost;
   try { if (!host && $('sat-url').value) host = new URL($('sat-url').value).hostname; } catch (e) {}
-  const r = await post('/api/satip/import', {host, name: satName, url: f ? '' : $('sat-url').value.trim(), content});
-  $('sat-result').innerHTML = `<p class="ok">${r.matched?.length || 0} bekannte Sender zugeordnet, ${r.added?.length || 0} neue Sender
-    (ausgeblendet – unter „Sender“ einschalten), ${r.skipped} übersprungen.</p>`;
+  if (!host) { toast('Bitte zuerst den Receiver suchen oder seine IP-Adresse eintragen.'); return; }
+  const r = await post('/api/satip/import', {host, name: satName, builtin, show_new: $('sat-shownew').checked,
+    url: builtin || f ? '' : $('sat-url').value.trim(), content});
+  $('sat-result').innerHTML = `<p class="ok">${r.matched?.length || 0} bekannte Sender empfangen jetzt über Satellit,
+    ${r.added?.length || 0} neue Sender${$('sat-shownew').checked ? '' : ' (ausgeblendet – unter „Sender“ einschalten)'}, ${r.skipped} übersprungen.</p>`;
   load();
 }
 
