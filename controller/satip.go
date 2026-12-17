@@ -5,6 +5,7 @@ import (
 	"context"
 	_ "embed"
 	"encoding/xml"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -22,7 +23,44 @@ type SatIPServer struct {
 	Host     string `json:"host"`
 	Name     string `json:"name"`
 	Location string `json:"location"`
-	Tuners   string `json:"tuners"` // e.g. "DVBS2-4"
+	Tuners   string `json:"tuners"` // e.g. "DVBS2-4" oder "DVBC-4"
+	Fritz    bool   `json:"fritz"`  // FRITZ!Box Cable: Senderliste direkt von der Box
+}
+
+// fritzLists are the channel lists of a FRITZ!Box Cable (HD first, so HD wins).
+var fritzLists = []string{"/dvbc/tvhd.m3u", "/dvbc/tvsd.m3u"}
+
+// fetchFritzLists loads the TV channel lists of a FRITZ!Box Cable.
+func fetchFritzLists(ctx context.Context, host string) (string, error) {
+	var all strings.Builder
+	var lastErr error
+	for _, p := range fritzLists {
+		ctx2, cancel := context.WithTimeout(ctx, 10*time.Second)
+		req, err := http.NewRequestWithContext(ctx2, http.MethodGet, "http://"+net.JoinHostPort(host, "80")+p, nil)
+		if err != nil {
+			cancel()
+			return "", fmt.Errorf("Ungültige Adresse")
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			cancel()
+			lastErr = err
+			continue
+		}
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+		resp.Body.Close()
+		cancel()
+		if resp.StatusCode != http.StatusOK {
+			lastErr = fmt.Errorf("%s: HTTP %d", p, resp.StatusCode)
+			continue
+		}
+		all.Write(b)
+		all.WriteString("\n")
+	}
+	if all.Len() == 0 {
+		return "", fmt.Errorf("Senderliste der FRITZ!Box nicht erreichbar (%v). Ist es eine FRITZ!Box Cable mit eingerichtetem Kabelanschluss und „TV-Streaming“ eingeschaltet?", lastErr)
+	}
+	return all.String(), nil
 }
 
 // DiscoverSatIP sends an SSDP M-SEARCH for SAT>IP servers in the local network.
@@ -94,6 +132,13 @@ func describeSatIP(s *SatIPServer) {
 		}
 		s.Tuners = d.Device.Cap
 	}
+	s.Fritz = isFritz(s.Name, s.Tuners)
+}
+
+// isFritz: FRITZ!Box Cable (DVB-C) – its own channel list fits better than Astra.
+func isFritz(name, caps string) bool {
+	n := strings.ToLower(name)
+	return strings.Contains(n, "fritz") || strings.HasPrefix(strings.ToUpper(caps), "DVBC")
 }
 
 type M3UEntry struct {
@@ -189,6 +234,7 @@ func importSatIPM3U(entries []M3UEntry, base *ChannelFile, cfg *Config, host str
 	if cfg.SatIP.URLs == nil {
 		cfg.SatIP.URLs = map[string]string{}
 	}
+	thisImport := map[string]bool{}
 	for i, e := range entries {
 		u, ok := satipURL(e.URL, host)
 		if !ok {
@@ -197,7 +243,8 @@ func importSatIPM3U(entries []M3UEntry, base *ChannelFile, cfg *Config, host str
 		}
 		key := normName(e.Name)
 		if id, ok := byName[key]; ok {
-			if _, dup := cfg.SatIP.URLs[id]; !dup {
+			if !thisImport[id] {
+				thisImport[id] = true
 				cfg.SatIP.URLs[id] = u
 				res.Matched = append(res.Matched, e.Name)
 			} else {
@@ -211,10 +258,17 @@ func importSatIPM3U(entries []M3UEntry, base *ChannelFile, cfg *Config, host str
 		}
 		id := "sat-" + key
 		if existingExtra[id] {
-			res.Skipped++
+			if !thisImport[id] { // aus früherem Import: Adresse aktualisieren
+				thisImport[id] = true
+				cfg.SatIP.URLs[id] = u
+				res.Matched = append(res.Matched, e.Name)
+			} else {
+				res.Skipped++
+			}
 			continue
 		}
 		existingExtra[id] = true
+		thisImport[id] = true
 		byName[key] = id
 		cfg.ExtraChannels = append(cfg.ExtraChannels, Channel{ID: id, Name: e.Name, Group: "private", Rank: 200 + i})
 		res.AddedIDs = append(res.AddedIDs, id)

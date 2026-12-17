@@ -216,23 +216,25 @@ async function satDiscover() {
   const list = await (await fetch('/api/satip/discover')).json();
   $('sat-found').innerHTML = (list && list.length) ? list.map(s =>
     `<div class="item"><span class="name">${esc(s.name)} <small>${esc(s.host)} ${esc(s.tuners || '')}</small></span>
-     <button type="button" class="secondary" onclick="satPick('${esc(s.host)}','${esc(s.name)}')">Auswählen</button></div>`).join('')
+     <button type="button" class="secondary" onclick="satPick('${esc(s.host)}','${esc(s.name)}',${s.fritz ? 1 : 0})">Auswählen</button></div>`).join('')
     : '<p class="warn">Kein Receiver gefunden. Ist er eingeschaltet und im selben Netz?</p>';
 }
-function satPick(host, name) {
+function satPick(host, name, fritz) {
   satHost = host; satName = name;
   $('sat-host').value = host;
+  if (fritz) { satImport(false, true); return; }
   toast(`${name} ausgewählt – jetzt die Senderliste wählen.`);
 }
-async function satImport(builtin) {
+async function satImport(builtin, fritz) {
   let content = '';
   const f = $('sat-file').files[0];
   if (!builtin && f) content = await f.text();
   let host = $('sat-host').value.trim() || satHost;
   try { if (!host && $('sat-url').value) host = new URL($('sat-url').value).hostname; } catch (e) {}
+  if (!host && fritz) host = '192.168.178.1';
   if (!host) { toast('Bitte zuerst den Receiver suchen oder seine IP-Adresse eintragen.'); return; }
-  const r = await post('/api/satip/import', {host, name: satName, builtin, show_new: $('sat-shownew').checked,
-    url: builtin || f ? '' : $('sat-url').value.trim(), content});
+  const r = await post('/api/satip/import', {host, name: satName, builtin, fritz: !!fritz, show_new: $('sat-shownew').checked,
+    url: builtin || fritz || f ? '' : $('sat-url').value.trim(), content: fritz ? '' : content});
   $('sat-result').innerHTML = `<p class="ok">${r.matched?.length || 0} bekannte Sender empfangen jetzt über Satellit,
     ${r.added?.length || 0} neue Sender${$('sat-shownew').checked ? '' : ' (ausgeblendet – unter „Sender“ einschalten)'}, ${r.skipped} übersprungen.</p>`;
   load();

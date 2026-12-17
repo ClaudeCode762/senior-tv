@@ -407,6 +407,7 @@ func (app *App) apiSatImport(w http.ResponseWriter, r *http.Request) {
 		URL     string `json:"url"`      // M3U-Adresse am Receiver
 		Content string `json:"content"`  // oder hochgeladene M3U-Datei
 		Builtin bool   `json:"builtin"`  // mitgelieferte Astra-19,2°-Liste
+		Fritz   bool   `json:"fritz"`    // Senderlisten der FRITZ!Box Cable (DVB-C)
 		ShowNew bool   `json:"show_new"` // neue Sender (Privatsender) gleich einblenden
 	}
 	if err := readJSON(r, &in); err != nil {
@@ -419,6 +420,21 @@ func (app *App) apiSatImport(w http.ResponseWriter, r *http.Request) {
 		if in.Host == "" {
 			httpErr(w, 400, "Bitte zuerst den Receiver auswählen oder seine IP-Adresse eintragen")
 			return
+		}
+	}
+	if in.Fritz {
+		if in.Host == "" {
+			httpErr(w, 400, "Bitte die IP-Adresse der FRITZ!Box eintragen (meist 192.168.178.1)")
+			return
+		}
+		c, err := fetchFritzLists(r.Context(), in.Host)
+		if err != nil {
+			httpErr(w, 502, err.Error())
+			return
+		}
+		content = c
+		if in.Name == "" {
+			in.Name = "FRITZ!Box"
 		}
 	}
 	if content == "" && in.URL != "" {

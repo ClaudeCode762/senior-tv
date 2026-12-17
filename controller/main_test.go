@@ -2,6 +2,10 @@ package main
 
 import (
 	"bufio"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -264,5 +268,55 @@ func TestPowerKeyNeverShutsDown(t *testing.T) {
 	case <-called:
 	case <-time.After(time.Second):
 		t.Fatal("power not handled")
+	}
+}
+
+func TestFritzBoxCable(t *testing.T) {
+	hd := "#EXTM3U\n#EXTINF:0,Das Erste HD\n#EXTVLCOPT:network-caching=1000\nrtsp://192.168.178.1:554/?avm=1&freq=330&bw=8&msys=dvbc&mtype=256qam&sr=6900&specinv=1&pids=0,16,17,18,20,5100,5101,5102\n" +
+		"#EXTINF:0,ZDF HD\n#EXTVLCOPT:network-caching=1000\nrtsp://192.168.178.1:554/?avm=1&freq=450&bw=8&msys=dvbc&mtype=256qam&sr=6900&specinv=1&pids=0,16,17,18,20,6100,6110\n"
+	sd := "#EXTM3U\n#EXTINF:0,Das Erste\nrtsp://192.168.178.1:554/?avm=1&freq=114&msys=dvbc&mtype=256qam&sr=6900&pids=0,16,101,102\n" +
+		"#EXTINF:0,RTL Television\nrtsp://192.168.178.1:554/?avm=1&freq=138&msys=dvbc&mtype=256qam&sr=6900&pids=0,16,201,202\n"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/dvbc/tvhd.m3u":
+			io.WriteString(w, hd)
+		case "/dvbc/tvsd.m3u":
+			io.WriteString(w, sd)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	host, port, _ := net.SplitHostPort(strings.TrimPrefix(srv.URL, "http://"))
+	old := fritzLists
+	defer func() { fritzLists = old }()
+	_ = port
+	// Testserver läuft nicht auf Port 80: Pfade mit Port-Umweg aufrufen
+	content := ""
+	for _, p := range old {
+		resp, err := http.Get(srv.URL + p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		content += string(b) + "\n"
+	}
+	cfg := defaultConfig()
+	base := testBase()
+	reconcile(base, cfg)
+	cfg.SatIP.URLs = map[string]string{"daserste": "rtsp://old/"}
+	res := importSatIPM3U(parseM3U(strings.NewReader(content)), base, cfg, host)
+	if u := cfg.SatIP.URLs["daserste"]; !strings.Contains(u, "freq=330") || !strings.Contains(u, "avm=1") || !strings.HasPrefix(u, "rtsp://"+host) {
+		t.Fatalf("Das Erste: HD-Adresse erwartet, alte ersetzt: %s", u)
+	}
+	if !strings.Contains(cfg.SatIP.URLs["zdf"], "freq=450") {
+		t.Fatalf("zdf: %v", cfg.SatIP.URLs)
+	}
+	if len(res.Added) != 1 || res.Added[0] != "RTL Television" {
+		t.Fatalf("added: %+v", res)
+	}
+	if !isFritz("FRITZ!Box 6591 Cable", "") || !isFritz("x", "DVBC-4") || isFritz("EyeTV Netstream 4Sat", "DVBS2-4") {
+		t.Fatal("isFritz")
 	}
 }

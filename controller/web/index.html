@@ -53,7 +53,7 @@
     <button type="button" data-tab="sender" class="active">Sender</button>
     <button type="button" data-tab="bild">Bild &amp; Ton</button>
     <button type="button" data-tab="fb">Fernbedienung</button>
-    <button type="button" data-tab="sat">SAT&gt;IP</button>
+    <button type="button" data-tab="sat">SAT&gt;IP / Kabel</button>
     <button type="button" data-tab="netz">Netzwerk</button>
     <button type="button" data-tab="wartung">Wartung</button>
   </nav>
@@ -118,7 +118,7 @@
   </section>
 
   <section class="card tab" id="tab-sat" hidden>
-    <h2>SAT&gt;IP-Receiver</h2>
+    <h2>SAT&gt;IP / FRITZ!Box Cable</h2>
     <p class="hint">Mit einem SAT&gt;IP-Receiver kommen die Öffentlich-rechtlichen in HD über Satellit, zusätzlich unverschlüsselte Privatsender (z. B. RTL, Sat.1, ProSieben in SD).</p>
     <p>Status: <b id="sat-status">–</b></p>
     <div class="actions"><button type="button" class="secondary" onclick="satDiscover()">Receiver im Netz suchen</button></div>
@@ -127,7 +127,9 @@
     <label class="check"><input type="checkbox" id="sat-shownew" checked> Neue Sender (z. B. RTL, SAT.1, ProSieben) gleich einblenden</label>
     <h3>Senderliste</h3>
     <div class="actions"><button type="button" onclick="satImport(true)">Mitgelieferte Liste Astra 19,2° Ost verwenden</button></div>
-    <p class="hint">Passt für die meisten Satellitenanlagen in Deutschland (auch EyeTV Netstream 4Sat). Enthält alle Öffentlich-rechtlichen in HD und die unverschlüsselten Privatsender.</p>
+    <p class="hint">Für Satellitenanlagen (z. B. EyeTV Netstream 4Sat). Enthält alle Öffentlich-rechtlichen in HD und die unverschlüsselten Privatsender.</p>
+    <div class="actions"><button type="button" class="secondary" id="sat-fritz-btn" onclick="satImport(false, true)">Senderliste der FRITZ!Box Cable übernehmen</button></div>
+    <p class="hint">Für Kabelanschluss mit FRITZ!Box Cable (6490, 6590, 6591, 6660, 6670, 6690): In der FRITZ!Box unter „DVB-C → TV-Streaming“ den Sendersuchlauf einmal durchführen. IP-Adresse meist 192.168.178.1.</p>
     <details><summary>Eigene Senderliste (M3U) verwenden</summary>
     <label>Adresse der Senderliste am Receiver<input id="sat-url" placeholder="http://…m3u"></label>
     <label>oder M3U-Datei hochladen <input type="file" id="sat-file" accept=".m3u,.m3u8,text/plain"></label>
