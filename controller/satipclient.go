@@ -119,7 +119,7 @@ func startSatIP(ctx context.Context, rawURL string) (io.ReadCloser, error) {
 	if err != nil || code != 200 {
 		cleanup()
 		if err == nil {
-			err = fmt.Errorf("SETUP abgelehnt (RTSP %d) – Tuner belegt?", code)
+			err = fmt.Errorf("SETUP abgelehnt (RTSP %d) – Tuner belegt, oder der Receiver empfängt diesen Sender nicht (z. B. Satelliten-Liste an einer FRITZ!Box Cable)?", code)
 		}
 		return nil, err
 	}

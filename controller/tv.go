@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -162,6 +163,15 @@ func (tv *TV) playLocked(idx int, force bool) {
 	tv.loadSourceLocked()
 }
 
+// startTimeout: how long a source may take to start playing. A Raspberry Pi
+// Zero (one slow core) needs far longer for TLS and probing than other boards.
+func startTimeout() time.Duration {
+	if runtime.NumCPU() == 1 {
+		return 60 * time.Second
+	}
+	return 25 * time.Second
+}
+
 // loadSourceLocked starts the current source of the current channel.
 func (tv *TV) loadSourceLocked() {
 	ch := tv.list[tv.cur]
@@ -199,8 +209,12 @@ func (tv *TV) loadSourceLocked() {
 				target = tv.proxy.URL(src.URL) // eigener SAT>IP-Client → lokaler HTTP-Stream
 			}
 		case "hls":
-			if br := resolveHLSBitrate(context.Background(), src.URL, maxH); br > 0 {
+			br, direct := resolveHLS(context.Background(), src.URL, maxH)
+			if br > 0 {
 				bitrate = strconv.Itoa(br)
+			}
+			if direct != "" {
+				target = direct
 			}
 		}
 		tv.mu.Lock()
@@ -212,8 +226,8 @@ func (tv *TV) loadSourceLocked() {
 		if _, err := tv.mpv.Command("loadfile", target, "replace"); err != nil {
 			log.Printf("loadfile: %v", err)
 		}
-		// if nothing plays after 25 s, try the next source
-		time.AfterFunc(25*time.Second, func() {
+		// if nothing plays in time, try the next source
+		time.AfterFunc(startTimeout(), func() {
 			tv.mu.Lock()
 			defer tv.mu.Unlock()
 			if gen == tv.loadGen && !tv.playing && !tv.sleeping && !tv.tvOff {

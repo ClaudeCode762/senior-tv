@@ -13,14 +13,40 @@ import (
 type hlsVariant struct {
 	Bandwidth int
 	Height    int
+	URI       string
 }
 
-func parseMaster(r io.Reader) []hlsVariant {
-	var out []hlsVariant
+type hlsMaster struct {
+	Variants []hlsVariant
+	// SeparateAudio: audio comes as its own rendition (EXT-X-MEDIA TYPE=AUDIO with URI),
+	// so the master playlist must be played to get sound.
+	SeparateAudio bool
+}
+
+func parseMaster(r io.Reader) []hlsVariant { return parseMasterFull(r).Variants }
+
+func parseMasterFull(r io.Reader) hlsMaster {
+	var m hlsMaster
+	out := []hlsVariant{}
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 64*1024), 1024*1024)
+	pending := -1
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
+		if strings.HasPrefix(line, "#EXT-X-MEDIA:") {
+			a := parseAttrs(strings.TrimPrefix(line, "#EXT-X-MEDIA:"))
+			if a["TYPE"] == "AUDIO" && a["URI"] != "" {
+				m.SeparateAudio = true
+			}
+			continue
+		}
+		if line != "" && !strings.HasPrefix(line, "#") {
+			if pending >= 0 {
+				out[pending].URI = line
+				pending = -1
+			}
+			continue
+		}
 		if !strings.HasPrefix(line, "#EXT-X-STREAM-INF:") {
 			continue
 		}
@@ -34,9 +60,11 @@ func parseMaster(r io.Reader) []hlsVariant {
 		}
 		if v.Bandwidth > 0 {
 			out = append(out, v)
+			pending = len(out) - 1
 		}
 	}
-	return out
+	m.Variants = out
+	return m
 }
 
 func parseAttrs(s string) map[string]string {
@@ -91,19 +119,40 @@ func pickBitrate(vs []hlsVariant, maxHeight int) int {
 }
 
 func resolveHLSBitrate(ctx context.Context, url string, maxHeight int) int {
-	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	br, _ := resolveHLS(ctx, url, maxHeight)
+	return br
+}
+
+// resolveHLS picks the variant for maxHeight. If the audio is muxed into the
+// variants, it also returns the variant's own playlist URL: playing it directly
+// spares the player from opening every variant of the master playlist, which
+// takes very long on a Raspberry Pi Zero (one TLS handshake per playlist).
+func resolveHLS(ctx context.Context, rawURL string, maxHeight int) (bitrate int, direct string) {
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
-		return 0
+		return 0, ""
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return 0
+		return 0, ""
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return 0
+		return 0, ""
 	}
-	return pickBitrate(parseMaster(io.LimitReader(resp.Body, 1<<20)), maxHeight)
+	m := parseMasterFull(io.LimitReader(resp.Body, 1<<20))
+	bitrate = pickBitrate(m.Variants, maxHeight)
+	if m.SeparateAudio || bitrate == 0 {
+		return bitrate, ""
+	}
+	for _, v := range m.Variants {
+		if v.Bandwidth == bitrate && v.URI != "" {
+			if u, err := resp.Request.URL.Parse(v.URI); err == nil {
+				return bitrate, u.String()
+			}
+		}
+	}
+	return bitrate, ""
 }

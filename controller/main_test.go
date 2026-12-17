@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"io"
 	"net"
 	"net/http"
@@ -340,5 +341,27 @@ func TestNewerVersion(t *testing.T) {
 		if got := newerVersion(c.cur, c.latest); got != c.want {
 			t.Errorf("newerVersion(%q,%q)=%v", c.cur, c.latest, got)
 		}
+	}
+}
+
+func TestResolveHLSDirect(t *testing.T) {
+	muxed := "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000000,RESOLUTION=640x360\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1280x720\nhd/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=6000000,RESOLUTION=1920x1080\nfhd/index.m3u8\n"
+	sep := "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"Deutsch\",DEFAULT=YES,URI=\"audio.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1280x720,AUDIO=\"a\"\nhd.m3u8\n"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/muxed/master.m3u8":
+			io.WriteString(w, muxed)
+		case "/sep/master.m3u8":
+			io.WriteString(w, sep)
+		}
+	}))
+	defer srv.Close()
+	br, direct := resolveHLS(context.Background(), srv.URL+"/muxed/master.m3u8", 720)
+	if br != 3000000 || direct != srv.URL+"/muxed/hd/index.m3u8" {
+		t.Fatalf("muxed: %d %q", br, direct)
+	}
+	br, direct = resolveHLS(context.Background(), srv.URL+"/sep/master.m3u8", 720)
+	if br != 3000000 || direct != "" {
+		t.Fatalf("separate audio must keep master: %d %q", br, direct)
 	}
 }
