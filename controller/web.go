@@ -8,7 +8,9 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -315,6 +317,17 @@ func (app *App) pageLogs(w http.ResponseWriter, r *http.Request) {
 	n := 500
 	if v, err := strconv.Atoi(q.Get("n")); err == nil && v > 0 && v <= 20000 {
 		n = v
+	}
+	if app.isApp() { // Fire TV: kein journald – Protokolldatei der App
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		b, _ := os.ReadFile(filepath.Join(filepath.Dir(app.dataDir), "controller.log"))
+		lines := strings.Split(string(b), "\n")
+		if len(lines) > n {
+			lines = lines[len(lines)-n:]
+		}
+		_, _ = io.WriteString(w, strings.Join(lines, "\n"))
+		return
 	}
 	args := []string{"--no-pager", "-o", "short-iso", "-n", strconv.Itoa(n)}
 	name := "seniortv"

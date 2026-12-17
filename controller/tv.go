@@ -291,7 +291,13 @@ func (tv *TV) HandleMPVEvent(ev map[string]any) {
 		reason, _ := ev["reason"].(string)
 		if reason == "error" && tv.cur >= 0 && !tv.sleeping && !tv.tvOff {
 			ch := tv.list[tv.cur]
-			tv.log.Add(fmt.Sprintf("%s: Stream-Fehler (%v)", ch.Name, ev["file_error"]))
+			msg := fmt.Sprintf("%v", ev["file_error"])
+			if tv.proxy != nil {
+				if e := tv.proxy.TakeErr(); e != "" {
+					msg = "SAT>IP: " + e
+				}
+			}
+			tv.log.Add(fmt.Sprintf("%s: Stream-Fehler (%s)", ch.Name, msg))
 			tv.srcIdx++
 			tv.loadSourceLocked()
 		} else if reason == "eof" && tv.cur >= 0 && !tv.sleeping && !tv.tvOff {

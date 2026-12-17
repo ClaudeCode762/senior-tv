@@ -239,6 +239,16 @@ type StreamProxy struct {
 	Addr string
 	mu   sync.Mutex
 	cur  io.Closer // only one SAT>IP stream at a time (one tuner per device)
+	err  string    // last SAT>IP error, for the event log
+}
+
+// TakeErr returns and clears the last SAT>IP error.
+func (p *StreamProxy) TakeErr() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	e := p.err
+	p.err = ""
+	return e
 }
 
 func (p *StreamProxy) URL(rtspURL string) string {
@@ -288,6 +298,9 @@ func (p *StreamProxy) Run() {
 		rd, err := startSatIP(r.Context(), target)
 		if err != nil {
 			log.Printf("SAT>IP: %v", err)
+			p.mu.Lock()
+			p.err = err.Error()
+			p.mu.Unlock()
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
 		}
