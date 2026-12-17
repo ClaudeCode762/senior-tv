@@ -220,8 +220,7 @@ async function satDiscover() {
 }
 function satPick(host, name) {
   satHost = host; satName = name;
-  if (!$('sat-url').value) $('sat-url').value = `http://${host}/channellist.m3u`;
-  toast('Bitte die M3U-Adresse aus der Anleitung des Receivers prüfen.');
+  toast(`${name} ausgewählt. Jetzt die Senderliste laden: Adresse der M3U-Liste eintragen oder Datei hochladen (z. B. die Astra-19,2°-Liste von satip.info).`);
 }
 async function satImport() {
   let content = '';

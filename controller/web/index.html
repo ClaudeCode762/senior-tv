@@ -116,7 +116,8 @@
     <p>Status: <b id="sat-status">–</b></p>
     <div class="actions"><button type="button" class="secondary" onclick="satDiscover()">Receiver im Netz suchen</button></div>
     <div id="sat-found" class="list"></div>
-    <label>Adresse der Senderliste (M3U) am Receiver<input id="sat-url" placeholder="http://192.168.178.50/channels.m3u"></label>
+    <p class="hint">Hat der Receiver keine eigene Senderliste (z. B. EyeTV Netstream 4Sat), die Standardliste „Astra 19,2° Ost“ von satip.info als Datei hochladen – die Adresse „sat.ip“ darin wird automatisch durch den Receiver ersetzt.</p>
+    <label>Adresse der Senderliste (M3U) am Receiver<input id="sat-url" placeholder="http://192.168.178.50/…m3u"></label>
     <label>oder M3U-Datei hochladen <input type="file" id="sat-file" accept=".m3u,.m3u8,text/plain"></label>
     <div class="actions"><button type="button" onclick="satImport()">Senderliste übernehmen</button>
       <button type="button" class="danger" onclick="if(confirm('SAT>IP-Sender wirklich entfernen?'))post('/api/satip/clear',{}).then(load)">SAT&gt;IP entfernen</button></div>
